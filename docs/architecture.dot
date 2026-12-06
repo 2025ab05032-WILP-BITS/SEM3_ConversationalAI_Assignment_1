@@ -1,0 +1,83 @@
+digraph ServiceMateV34 {
+  graph [rankdir=LR, bgcolor="white", fontname="Arial", pad="0.35", nodesep="0.45", ranksep="0.7"];
+  node [shape=box, style="rounded,filled", fillcolor="#F7FAFC", color="#334155", fontname="Arial", fontsize=11, margin="0.12,0.08"];
+  edge [color="#64748B", fontname="Arial", fontsize=9];
+
+  subgraph cluster_interface {
+    label="User Interface"; color="#94A3B8";
+    ui [label="Terminal / JSONL UI\nchat.py"];
+  }
+
+  subgraph cluster_conversation {
+    label="Conversation Manager"; color="#94A3B8";
+    chat [label="Chat Loop\nrun_chat / _loop"];
+    agent [label="Agent Turn Loop\nAgent.turn / _handle"];
+    state [label="Outside-LLM State\nPending plan, observations,\npending confirmation, turn index"];
+  }
+
+  subgraph cluster_llm {
+    label="LLM Interpretation"; color="#94A3B8";
+    prompts [label="Prompts\nsystem_v1.txt / system_v2.txt\nfew_shot_examples.json"];
+    ollama [label="Ollama Interpreter\nllm.py"];
+    parser [label="Structured Plan Validation\nintents.py / parse_plan"];
+    repair [label="Repair Strategy\none repair attempt + safe clarification"];
+  }
+
+  subgraph cluster_control {
+    label="Orchestration and Safety"; color="#94A3B8";
+    react [label="ReAct / Conditional Controller\nindependent + dependent actions"];
+    baseline [label="Static Baseline Mode\nfor Task 3 comparison"];
+  }
+
+  subgraph cluster_tools {
+    label="Domain Tools"; color="#94A3B8";
+    read [label="Read Tools\nget_bill / get_outage"];
+    write [label="Confirmed Write Tools\nprepare_reading / submit_reading\ncancel_reading"];
+    validate [label="Safety Checks\naccount ownership, meter ownership,\nrange, date, delta, approval, idempotency"];
+    circuit [label="V34 Reliability\nretry policy + circuit state\nTask 6 implementation"];
+  }
+
+  subgraph cluster_data {
+    label="Durable Data"; color="#94A3B8";
+    db [shape=cylinder, fillcolor="#EFF6FF", label="SQLite Database\ndb.py"];
+    seed [label="Seed and Billing Fixture\nseed.json / billing ledger"];
+    runtime [label="Runtime Tables\nreading operations, readings,\nservice episodes, tool circuits"];
+  }
+
+  subgraph cluster_output {
+    label="Observability and Response"; color="#94A3B8";
+    observe [label="Tool Observations\noutcome codes and data"];
+    reply [label="Reply Renderer\nreplies.py"];
+    audit [shape=folder, fillcolor="#FFF7ED", label="JSONL Audit Log\naudit.py\nLLM/tool events, tokens, latency"];
+  }
+
+  ui -> chat [label="customer text"];
+  chat -> agent [label="session turn"];
+  agent -> state [label="load / update"];
+  agent -> ollama [label="interpret request"];
+  ollama -> prompts [label="system prompt"];
+  ollama -> parser [label="raw JSON"];
+  parser -> repair [label="invalid", style=dashed];
+  repair -> ollama [label="second attempt", style=dashed];
+  parser -> react [label="validated intents"];
+  react -> baseline [label="baseline comparison", style=dashed];
+  react -> read [label="bill / outage"];
+  react -> write [label="meter reading"];
+  read -> validate;
+  write -> validate;
+  validate -> circuit [label="tool execution"];
+  circuit -> db [label="read / atomic write"];
+  db -> seed [label="fixture data"];
+  db -> runtime [label="operation state"];
+  read -> observe [label="ToolResult"];
+  write -> observe [label="receipt / error"];
+  circuit -> observe [label="retry / open / probe"];
+  observe -> react [label="observe → adapt"];
+  react -> reply [label="outcome codes"];
+  reply -> chat [label="customer reply"];
+  chat -> ui [label="terminal / JSONL"];
+  agent -> audit [label="privacy-safe events"];
+  ollama -> audit [label="model metrics"];
+  read -> audit [label="tool metrics"];
+  write -> audit [label="operation metrics"];
+}
