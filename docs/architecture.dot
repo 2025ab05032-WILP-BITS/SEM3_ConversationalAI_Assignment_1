@@ -12,7 +12,7 @@ digraph ServiceMateV34 {
     label="Conversation Manager"; color="#94A3B8";
     chat [label="Chat Loop\nrun_chat / _loop"];
     agent [label="Agent Turn Loop\nAgent.turn / _handle"];
-    state [label="Outside-LLM State\nPending plan, observations,\npending confirmation, turn index"];
+    state [label="In-Process Conversation State\nPending plan, observations,\npending reading, turn index"];
   }
 
   subgraph cluster_llm {
@@ -34,14 +34,15 @@ digraph ServiceMateV34 {
     read [label="Read Tools\nget_bill / get_outage"];
     write [label="Confirmed Write Tools\nprepare_reading / submit_reading\ncancel_reading"];
     validate [label="Safety Checks\naccount ownership, meter ownership,\nrange, date, delta, approval, idempotency"];
-    circuit [label="V34 Reliability\nretry policy + circuit state\nTask 6 implementation"];
+    circuit [label="V34 Reliability\ntool_circuits table exists\nretry/circuit behavior planned"];
   }
 
   subgraph cluster_data {
     label="Durable Data"; color="#94A3B8";
     db [shape=cylinder, fillcolor="#EFF6FF", label="SQLite Database\ndb.py"];
     seed [label="Seed and Billing Fixture\nseed.json / billing ledger"];
-    runtime [label="Runtime Tables\nreading operations, readings,\nservice episodes, tool circuits"];
+    runtime [label="Implemented Runtime Tables\nreading_operations, readings,\nservice_episodes, tool_circuits"];
+    billing [label="Billing ODS Import\nbilling_import.py / atomic snapshot"];
   }
 
   subgraph cluster_output {
@@ -49,6 +50,12 @@ digraph ServiceMateV34 {
     observe [label="Tool Observations\noutcome codes and data"];
     reply [label="Reply Renderer\nreplies.py"];
     audit [shape=folder, fillcolor="#FFF7ED", label="JSONL Audit Log\naudit.py\nLLM/tool events, tokens, latency"];
+  }
+
+  subgraph cluster_memory {
+    label="Memory and Restart — Planned"; color="#94A3B8";
+    memory [fillcolor="#FFF7ED", label="Long-Term Memory\ncustomer preferences / episodes\nconsent / forget / ranking"];
+    restart [fillcolor="#FFF7ED", label="Restart Recovery\npending confirmation / receipt reconciliation"];
   }
 
   ui -> chat [label="customer text"];
@@ -80,4 +87,8 @@ digraph ServiceMateV34 {
   ollama -> audit [label="model metrics"];
   read -> audit [label="tool metrics"];
   write -> audit [label="operation metrics"];
+  agent -> memory [label="planned", style=dashed];
+  memory -> db [label="planned", style=dashed];
+  restart -> db [label="planned", style=dashed];
+  billing -> db [label="atomic import"];
 }
