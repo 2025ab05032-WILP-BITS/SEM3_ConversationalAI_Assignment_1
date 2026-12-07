@@ -2,6 +2,9 @@
 
 from datetime import date
 import sqlite3
+from dataclasses import dataclass
+from uuid import uuid4
+import re
 
 from .contracts import (
     Bill,
@@ -14,6 +17,22 @@ from .contracts import (
     parse_date,
     parse_period,
 )
+
+
+@dataclass(frozen=True)
+class ReadingReceipt:
+    operation_id: str
+    meter_id: str
+    reading_date: date
+    value_kwh: int
+
+
+@dataclass(frozen=True)
+class PendingReading:
+    operation_id: str
+    meter_id: str
+    reading_date: date
+    value_kwh: int
 
 
 def get_bill(
@@ -68,6 +87,169 @@ def get_bill(
             breakdown=breakdown,
         ),
     )
+
+
+def prepare_reading(
+    connection: sqlite3.Connection,
+    customer_id: str,
+    meter_id: str | None,
+    session_date: date,
+    value_kwh: int,
+    reading_date: date | None = None,
+) -> ToolResult:
+    customer = normalize_code(customer_id)
+    row = connection.execute(
+        "SELECT meter_id FROM meters WHERE customer_id = ?",
+        (customer,),
+    ).fetchone()
+    if row is None:
+        return ToolResult(Outcome.READING_SCOPE_REFUSED)
+
+    owned_meter = row["meter_id"]
+    if meter_id is not None:
+        if normalize_code(meter_id) != owned_meter:
+            return ToolResult(Outcome.READING_SCOPE_REFUSED)
+    if type(value_kwh) is not int or not 0 <= value_kwh <= 999999:
+        return ToolResult(Outcome.READING_INVALID)
+
+    day = reading_date or session_date
+    if day > session_date:
+        return ToolResult(Outcome.READING_INVALID)
+    if (session_date - day).days > 7:
+        return ToolResult(Outcome.READING_INVALID)
+
+    previous = connection.execute(
+        "SELECT value_kwh FROM readings WHERE meter_id = ? ORDER BY reading_date DESC LIMIT 1",
+        (owned_meter,),
+    ).fetchone()
+    if previous is not None:
+        previous_value = previous["value_kwh"]
+        if value_kwh < previous_value:
+            return ToolResult(Outcome.READING_INVALID)
+        if value_kwh - previous_value > 1000:
+            return ToolResult(Outcome.READING_INVALID)
+
+    existing = connection.execute(
+        "SELECT operation_id, state FROM reading_operations WHERE meter_id = ? AND reading_date = ?",
+        (owned_meter, day.isoformat()),
+    ).fetchone()
+    if existing is not None:
+        return ToolResult(Outcome.READING_CONFLICT)
+
+    operation_id = uuid4().hex
+    try:
+        connection.execute(
+            """INSERT INTO reading_operations
+               (operation_id, customer_id, meter_id, reading_date, value_kwh, state, created_turn)
+               VALUES (?, ?, ?, ?, ?, 'PENDING_APPROVAL', 1)""",
+            (operation_id, customer, owned_meter, day.isoformat(), value_kwh),
+        )
+        connection.commit()
+    except sqlite3.Error:
+        connection.rollback()
+        return ToolResult(Outcome.READING_CONFLICT)
+
+    return ToolResult(
+        Outcome.READING_CONFIRMATION_REQUIRED,
+        PendingReading(operation_id, owned_meter, day, value_kwh),
+    )
+
+
+def submit_reading(
+    connection: sqlite3.Connection,
+    customer_id: str,
+    operation_id: str,
+) -> ToolResult:
+    customer = normalize_code(customer_id)
+    row = connection.execute(
+        """SELECT customer_id, meter_id, reading_date, value_kwh, state
+           FROM reading_operations WHERE operation_id = ?""",
+        (operation_id,),
+    ).fetchone()
+    if row is None or row["customer_id"] != customer:
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+
+    if row["state"] == "COMMITTED":
+        return ToolResult(
+            Outcome.READING_SUBMITTED,
+            ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
+        )
+
+    if row["state"] != "APPROVED":
+        connection.execute(
+            "UPDATE reading_operations SET state = 'APPROVED' WHERE operation_id = ?",
+            (operation_id,),
+        )
+
+    try:
+        connection.execute(
+            """INSERT INTO readings
+               (reading_id, meter_id, reading_date, value_kwh, operation_id)
+               VALUES (?, ?, ?, ?, ?)""",
+            (f"R-{operation_id}", row["meter_id"], row["reading_date"], row["value_kwh"], operation_id),
+        )
+        connection.execute(
+            "UPDATE reading_operations SET state = 'COMMITTED' WHERE operation_id = ?",
+            (operation_id,),
+        )
+        connection.execute(
+            """INSERT INTO service_episodes
+               (episode_id, customer_id, operation_id, kind, created_at, summary_code)
+               VALUES (?, ?, ?, 'METER_READING', ?, 'READING_SUBMITTED')""",
+            (f"E-{operation_id}", customer, operation_id, row["reading_date"]),
+        )
+        connection.commit()
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        existing = connection.execute(
+            "SELECT 1 FROM readings WHERE operation_id = ?", (operation_id,),
+        ).fetchone()
+        if existing is None:
+            return ToolResult(Outcome.READING_CONFLICT)
+        return ToolResult(
+            Outcome.READING_SUBMITTED,
+            ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
+        )
+
+    return ToolResult(
+        Outcome.READING_SUBMITTED,
+        ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
+    )
+
+
+def get_reading_receipt(
+    connection: sqlite3.Connection,
+    customer_id: str,
+    operation_id: str,
+) -> ToolResult:
+    customer = normalize_code(customer_id)
+    receipt_id = operation_id.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", receipt_id):
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    row = connection.execute(
+        """SELECT operation_id, customer_id, meter_id, reading_date, value_kwh, state
+           FROM reading_operations WHERE operation_id = ?""",
+        (receipt_id,),
+    ).fetchone()
+    if row is None or row["customer_id"] != customer:
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    if row["state"] != "COMMITTED":
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    return ToolResult(
+        Outcome.READING_RECEIPT_FOUND,
+        ReadingReceipt(
+            row["operation_id"], row["meter_id"],
+            parse_date(row["reading_date"]), row["value_kwh"],
+        ),
+    )
+
+
+def cancel_reading(connection: sqlite3.Connection, operation_id: str) -> None:
+    connection.execute(
+        "UPDATE reading_operations SET state = 'CANCELED' WHERE operation_id = ?",
+        (operation_id,),
+    )
+    connection.commit()
 
 
 def get_outage(

@@ -5,7 +5,7 @@ from enum import Enum
 import json
 import re
 
-from .contracts import normalize_code, parse_period
+from .contracts import normalize_code, parse_date, parse_period
 
 
 BILL_WORDS = re.compile(r"\b(?:bills?|balances?|amounts?\s+(?:owed|due)|owe|arrears|invoices?)\b", re.I)
@@ -23,11 +23,14 @@ CLEAR_CLAUSE = re.compile(
 ACTIVE_CLAUSE = re.compile(
     r"\b(?:if so|if yes|if (?:there is|there's) an outage|if (?:it is|it's) active)\b", re.I,
 )
+READING_WORDS = re.compile(r"\b(?:submit|save|record|meter\s+reading|reading)\b", re.I)
+READING_VALUE = re.compile(r"(?<!\d)([0-9]{1,6})(?!\d)")
 
 
 class IntentKind(str, Enum):
     BILL = "bill_lookup"
     OUTAGE = "outage_lookup"
+    READING = "reading_submit"
     UNSUPPORTED = "unsupported"
 
 
@@ -48,6 +51,9 @@ class Intent:
     bill_id: str | None = None
     period: str | None = None
     area: str | None = None
+    reading_kwh: int | None = None
+    reading_date: str | None = None
+    meter_id: str | None = None
     when: Dependency | None = None
 
 
@@ -101,11 +107,14 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
     text = text.replace("\u2019", "'")
     bills = [entry for entry in plan if entry.kind is IntentKind.BILL]
     outages = [entry for entry in plan if entry.kind is IntentKind.OUTAGE]
+    readings = [entry for entry in plan if entry.kind is IntentKind.READING]
     bill_words = BILL_WORDS.search(text)
     outage_words = OUTAGE_WORDS.search(text)
     if bills and not (bill_words or BILL_ID.search(text)):
         raise PlanError("UNGROUNDED_INTENT")
     if outages and not outage_words:
+        raise PlanError("UNGROUNDED_INTENT")
+    if readings and not READING_WORDS.search(text):
         raise PlanError("UNGROUNDED_INTENT")
 
     explicit_bill_ids = {match.group().upper() for match in BILL_ID.finditer(text)}
@@ -158,16 +167,34 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str]) -> tuple[Intent
         allowed = {
             IntentKind.BILL: {"bill_id", "period"},
             IntentKind.OUTAGE: {"area"},
+            IntentKind.READING: {"reading_kwh", "reading_date", "meter_id"},
             IntentKind.UNSUPPORTED: set(),
         }[kind]
-        if not isinstance(args, dict) or args.keys() - allowed or len(args) > 1:
+        if not isinstance(args, dict) or args.keys() - allowed:
             raise PlanError("INVALID_ARGUMENT")
-        grounded = {key: _grounded_arg(key, arg, text) for key, arg in args.items()}
-        if kind is IntentKind.OUTAGE and "area" not in grounded:
-            matches = {area for area in known_areas
-                       if re.search(rf"\b{re.escape(area)}\b", text, re.I)}
-            if len(matches) == 1:
-                grounded["area"] = matches.pop()
+
+        grounded: dict[str, object] = {}
+        if kind is IntentKind.READING:
+            for key, arg in args.items():
+                if key == "reading_kwh":
+                    if type(arg) is not int or not 0 <= arg <= 999999:
+                        raise PlanError("INVALID_ARGUMENT")
+                    if not READING_VALUE.search(text) or str(arg) not in READING_VALUE.findall(text):
+                        raise PlanError("UNGROUNDED_ARGUMENT")
+                    grounded[key] = arg
+                elif key == "reading_date":
+                    if not isinstance(arg, str):
+                        raise PlanError("INVALID_ARGUMENT")
+                    try:
+                        grounded[key] = parse_date(arg).isoformat()
+                    except ValueError as error:
+                        raise PlanError("INVALID_ARGUMENT") from error
+                    if arg not in text:
+                        raise PlanError("UNGROUNDED_ARGUMENT")
+                else:
+                    grounded[key] = _grounded_arg(key, arg, text)
+        else:
+            grounded = {key: _grounded_arg(key, arg, text) for key, arg in args.items()}
         plan.append(Intent(kind, when=_dependency(item, plan, kind), **grounded))
 
     _validate_plan(plan, text)

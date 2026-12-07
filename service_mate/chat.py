@@ -13,7 +13,7 @@ from uuid import uuid4
 from .agent import Agent, Reply
 from .audit import AuditLog, open_log
 from .contracts import parse_date
-from .db import open_db
+from .db import open_db, write_database
 from .llm import (
     DEFAULT_MODEL, DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
     list_installed_models,
@@ -141,7 +141,7 @@ def run_chat(args: argparse.Namespace) -> int:
         raise ValueError("Use separate paths for the database and chat log.")
     use_menu = args.io == "terminal" and args.model is None
     session_id = uuid4().hex
-    with open_db(args.db) as connection:
+    with write_database(args.db) as (connection, _):
         if use_menu:
             model = _choose_model(settings)
             if model is None:

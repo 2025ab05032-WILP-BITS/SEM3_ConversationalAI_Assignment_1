@@ -138,6 +138,8 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
                SELECT bill_id, customer_id, period, amount_paise, status, due_date FROM bills_v1"""
         )
         connection.execute("DROP TABLE bills_v1")
+    elif version == 2:
+        pass
     elif version == 0:
         existing = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1"
@@ -150,6 +152,43 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
         raise DatabaseError(f"Unsupported database schema version {version}.")
 
     for statement in BILLING_SCHEMA:
+        connection.execute(statement)
+
+    runtime_tables = (
+        """
+        CREATE TABLE IF NOT EXISTS reading_operations (
+            operation_id TEXT PRIMARY KEY NOT NULL,
+            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+            meter_id TEXT NOT NULL REFERENCES meters(meter_id),
+            reading_date TEXT NOT NULL,
+            value_kwh INTEGER NOT NULL
+                CHECK (typeof(value_kwh) = 'integer' AND value_kwh BETWEEN 0 AND 999999),
+            state TEXT NOT NULL CHECK (state IN ('PENDING_APPROVAL', 'APPROVED', 'COMMITTED', 'CANCELED')),
+            created_turn INTEGER NOT NULL CHECK (created_turn >= 1),
+            UNIQUE (meter_id, reading_date)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS service_episodes (
+            episode_id TEXT PRIMARY KEY NOT NULL,
+            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+            operation_id TEXT UNIQUE REFERENCES reading_operations(operation_id),
+            kind TEXT NOT NULL CHECK (kind IN ('METER_READING')),
+            created_at TEXT NOT NULL,
+            summary_code TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS tool_circuits (
+            tool_name TEXT PRIMARY KEY NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('CLOSED', 'OPEN')),
+            consecutive_failures INTEGER NOT NULL CHECK (consecutive_failures >= 0),
+            opened_at TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """,
+    )
+    for statement in runtime_tables:
         connection.execute(statement)
     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return version == 0
@@ -192,6 +231,6 @@ def open_db(path: Path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 1:
             raise DatabaseError("Upgrade this version 1 database with init or import-billing first.")
-        if version != SCHEMA_VERSION:
-            raise DatabaseError(f"Expected ServiceMate schema version {SCHEMA_VERSION}, got {version}.")
+        if version not in {2, SCHEMA_VERSION}:
+            raise DatabaseError(f"Expected ServiceMate schema version 2 or {SCHEMA_VERSION}, got {version}.")
         yield connection
