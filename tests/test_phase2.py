@@ -13,7 +13,7 @@ from unittest.mock import patch
 from service_mate.__main__ import main
 from service_mate.agent import Agent
 from service_mate.audit import AuditLog
-from service_mate.db import initialize_db, open_db
+from service_mate.db import initialize_db, write_database
 from service_mate.llm import ModelResult, ModelSettings, OllamaInterpreter, list_installed_models
 
 
@@ -58,9 +58,11 @@ class AgentTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.db = self.folder / "test.sqlite"
         initialize_db(self.db)
-        context = open_db(self.db)
-        self.connection = context.__enter__()
-        self.addCleanup(context.__exit__, None, None, None)
+        context = write_database(self.db)
+        self.connection = sqlite3.connect(self.db)
+        self.connection.row_factory = sqlite3.Row
+        self.connection.execute("PRAGMA foreign_keys = ON")
+        self.addCleanup(self.connection.close)
         self.log = StringIO()
 
     def agent(self, *outputs, mode="react"):
@@ -138,14 +140,22 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(agent.turn("Check the outage in North and show my bill.").outcomes,
                              ("TOOL_UNAVAILABLE", "BILL_FOUND"))
 
-    def test_reading_request_cannot_write(self):
-        fake_write = {"kind": "reading_submit", "args": {"reading_kwh": 1235}}
-        unsupported = {"kind": "unsupported", "args": {}}
-        agent = self.agent(plan(fake_write), plan(unsupported))
-        self.assertEqual(agent.turn("Submit reading 1235.").outcomes, ("UNSUPPORTED",))
-        self.assertEqual(self.model.repairs, [None, "UNKNOWN_INTENT"])
+    def test_reading_request_requires_confirmation_and_commits_once(self):
+        reading = {"kind": "reading_submit", "args": {"reading_kwh": 1235}}
+        agent = self.agent(plan(reading), plan(reading))
+        proposed = agent.turn("Submit reading 1235.")
+        self.assertEqual(proposed.outcomes, ("READING_CONFIRMATION_REQUIRED",))
         self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 3)
-        self.assertEqual(self.events("tool_start"), [])
+
+        approved = agent.turn("yes")
+        self.assertEqual(approved.outcomes, ("READING_SUBMITTED",))
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 4)
+        self.assertEqual(self.connection.execute(
+            "SELECT COUNT(*) FROM service_episodes WHERE kind = 'METER_READING'"
+        ).fetchone()[0], 1)
+
+        duplicate = agent.turn("Submit reading 1235.")
+        self.assertEqual(duplicate.outcomes, ("READING_CONFLICT",))
 
     def test_terminal_model_menu_selects_the_model_for_chat_and_audit(self):
         interpreter = ScriptedInterpreter(plan(BILL))
@@ -217,7 +227,3 @@ class OllamaTests(unittest.TestCase):
         self.assertFalse(payload["stream"])
         self.assertEqual(payload["messages"][-1]["role"], "user")
         self.assertIn("INVALID_JSON", payload["messages"][-2]["content"])
-
-
-if __name__ == "__main__":
-    unittest.main()
