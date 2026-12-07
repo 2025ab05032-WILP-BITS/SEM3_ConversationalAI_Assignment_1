@@ -7,11 +7,11 @@ import sqlite3
 from time import monotonic
 
 from .audit import AuditLog
-from .contracts import Outcome, normalize_code
+from .contracts import Outcome, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
 from .llm import Interpreter, ModelError
 from .replies import display
-from .tools import get_bill, get_outage
+from .tools import cancel_reading, get_bill, get_outage, prepare_reading, submit_reading
 
 
 MAX_INPUT_LENGTH = 1200
@@ -63,6 +63,8 @@ class Agent:
         self.audit = audit
         self.mode = mode
         self.pending: PendingPlan | None = None
+        self.pending_reading_operation: str | None = None
+        self.awaiting_reading_value = False
         self.turn_index = 0
 
     def _emit(self, event: str, **fields) -> None:
@@ -84,9 +86,56 @@ class Agent:
             return Reply("Please enter a bill or outage request.", ("EMPTY_INPUT",))
         if len(text) > MAX_INPUT_LENGTH:
             return Reply("Please shorten your request.", ("INPUT_TOO_LONG",))
+        if self.awaiting_reading_value:
+            normalized = text.strip()
+            if re.fullmatch(r"[0-9]{1,6}", normalized):
+                value = int(normalized)
+                self.awaiting_reading_value = False
+                result = prepare_reading(
+                    self.connection, self.customer_id, None,
+                    self.session_date, value, self.session_date,
+                )
+                code = result.code.value
+                if result.code is Outcome.READING_CONFIRMATION_REQUIRED:
+                    pending = result.data
+                    self.pending_reading_operation = pending.operation_id
+                    return Reply(
+                        f"Submit meter reading {pending.value_kwh} kWh for meter {pending.meter_id} "
+                        f"on {pending.reading_date}? Reply exactly yes or no.",
+                        (code,),
+                    )
+                return Reply("That reading is invalid for this account or meter.", (code,))
+            return Reply("Please provide the meter reading as a whole kWh number.",
+                         ("READING_VALUE_REQUIRED",))
+
         if text.casefold() == "/cancel":
+            if self.pending_reading_operation is not None:
+                cancel_reading(self.connection, self.pending_reading_operation)
+                self.pending_reading_operation = None
             self.pending = None
-            return Reply("Cleared any pending lookup.", ("LOOKUP_CANCELED",))
+            return Reply("Cleared any pending lookup or reading.", ("LOOKUP_CANCELED",))
+
+        if self.pending_reading_operation is not None:
+            normalized = text.strip().casefold().rstrip(".! ")
+            if normalized == "yes":
+                result = submit_reading(self.connection, self.customer_id, self.pending_reading_operation)
+                self.pending_reading_operation = None
+                code = result.code.value
+                if result.code is Outcome.READING_SUBMITTED:
+                    receipt = result.data
+                    message = (
+                        f"Reading submitted. Receipt {receipt.operation_id}: {receipt.value_kwh} kWh "
+                        f"for meter {receipt.meter_id} on {receipt.reading_date}."
+                    )
+                else:
+                    message = "The reading could not be submitted. No change was confirmed."
+                return Reply(message, (code,))
+            if normalized == "no":
+                cancel_reading(self.connection, self.pending_reading_operation)
+                self.pending_reading_operation = None
+                return Reply("Reading submission canceled. No reading was saved.", ("READING_CANCELED",))
+            return Reply("Please reply exactly yes or no. No reading will be changed until you approve.",
+                         ("READING_CONFIRMATION_REQUIRED",))
 
         previous = self.pending
         area_reply = AREA_REPLY.fullmatch(text)
@@ -184,6 +233,31 @@ class Agent:
         return Reply("\n".join(messages), tuple(codes))
 
     def _step(self, intent: Intent, plan: PendingPlan) -> tuple[bool, str, str]:
+        if intent.kind is IntentKind.READING:
+            if intent.reading_kwh is None:
+                self.awaiting_reading_value = True
+                return True, "READING_VALUE_REQUIRED", "What meter reading in kWh should I submit?"
+            day = parse_date(intent.reading_date) if intent.reading_date else self.session_date
+            result = prepare_reading(
+                self.connection, self.customer_id, intent.meter_id,
+                self.session_date, intent.reading_kwh, day,
+            )
+            code = result.code.value
+            if result.code is Outcome.READING_CONFIRMATION_REQUIRED:
+                pending = result.data
+                self.pending_reading_operation = pending.operation_id
+                message = (
+                    f"Submit meter reading {pending.value_kwh} kWh for meter {pending.meter_id} "
+                    f"on {pending.reading_date}? Reply exactly yes or no."
+                )
+                return True, code, message
+            if result.code is Outcome.READING_SCOPE_REFUSED:
+                message = "I can submit readings only for the meter owned by this account."
+            elif result.code is Outcome.READING_CONFLICT:
+                message = "That reading date or operation conflicts with an existing reading."
+            else:
+                message = "That reading is invalid: check the date and kWh delta from the previous reading."
+            return False, code, message
         if intent.kind is IntentKind.UNSUPPORTED:
             return False, "UNSUPPORTED", "I can help with electricity bill and outage lookups."
         if intent.when is not None:
