@@ -4,6 +4,7 @@ from datetime import date
 import sqlite3
 from dataclasses import dataclass
 from uuid import uuid4
+import re
 
 from .contracts import (
     Bill,
@@ -213,6 +214,33 @@ def submit_reading(
     return ToolResult(
         Outcome.READING_SUBMITTED,
         ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
+    )
+
+
+def get_reading_receipt(
+    connection: sqlite3.Connection,
+    customer_id: str,
+    operation_id: str,
+) -> ToolResult:
+    customer = normalize_code(customer_id)
+    receipt_id = operation_id.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", receipt_id):
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    row = connection.execute(
+        """SELECT operation_id, customer_id, meter_id, reading_date, value_kwh, state
+           FROM reading_operations WHERE operation_id = ?""",
+        (receipt_id,),
+    ).fetchone()
+    if row is None or row["customer_id"] != customer:
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    if row["state"] != "COMMITTED":
+        return ToolResult(Outcome.READING_RECEIPT_NOT_FOUND)
+    return ToolResult(
+        Outcome.READING_RECEIPT_FOUND,
+        ReadingReceipt(
+            row["operation_id"], row["meter_id"],
+            parse_date(row["reading_date"]), row["value_kwh"],
+        ),
     )
 
 

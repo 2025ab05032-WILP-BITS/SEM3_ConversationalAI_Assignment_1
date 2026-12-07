@@ -11,6 +11,7 @@ from .contracts import Outcome, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
 from .llm import Interpreter, ModelError
 from .replies import display
+from .reliability import CircuitOpenError, ReliabilityController
 from .tools import cancel_reading, get_bill, get_outage, prepare_reading, submit_reading
 
 
@@ -66,6 +67,14 @@ class Agent:
         self.pending_reading_operation: str | None = None
         self.awaiting_reading_value = False
         self.turn_index = 0
+        self.reliability = ReliabilityController(connection)
+        pending = connection.execute(
+            """SELECT operation_id FROM reading_operations
+               WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
+               ORDER BY created_turn DESC LIMIT 1""",
+            (self.customer_id,),
+        ).fetchone()
+        self.pending_reading_operation = pending["operation_id"] if pending is not None else None
 
     def _emit(self, event: str, **fields) -> None:
         self.audit.emit(event, turn_index=self.turn_index, **fields)
@@ -118,9 +127,31 @@ class Agent:
         if self.pending_reading_operation is not None:
             normalized = text.strip().casefold().rstrip(".! ")
             if normalized == "yes":
-                result = submit_reading(self.connection, self.customer_id, self.pending_reading_operation)
+                operation_id = self.pending_reading_operation
+                self.connection.execute(
+                    "UPDATE reading_operations SET state = 'APPROVED' WHERE operation_id = ?",
+                    (operation_id,),
+                )
+                self.connection.commit()
+                try:
+                    retry = self.reliability.call(
+                        "submit_reading",
+                        lambda: submit_reading(self.connection, self.customer_id, operation_id),
+                    )
+                    result = retry.value
+                    code = result.code.value
+                except CircuitOpenError:
+                    code = "CIRCUIT_OPEN"
+                    result = None
+                except (sqlite3.Error, RuntimeError, TimeoutError, OSError):
+                    code = "READING_SUBMIT_FAILED"
+                    result = None
+
+                if result is None:
+                    message = "The reading could not be submitted. No confirmed result or receipt is available."
+                    return Reply(message, (code,))
+
                 self.pending_reading_operation = None
-                code = result.code.value
                 if result.code is Outcome.READING_SUBMITTED:
                     receipt = result.data
                     message = (
@@ -288,14 +319,25 @@ class Agent:
         start = monotonic()
         try:
             if intent.kind is IntentKind.BILL:
-                result = get_bill(self.connection, self.customer_id, self.session_date,
-                                  bill_id=intent.bill_id, period=intent.period)
+                def operation():
+                    return get_bill(
+                        self.connection, self.customer_id, self.session_date,
+                        bill_id=intent.bill_id, period=intent.period,
+                    )
             else:
-                result = get_outage(self.connection, intent.area, self.session_date)
-        except sqlite3.Error:
+                def operation():
+                    return get_outage(self.connection, intent.area, self.session_date)
+
+            result = self.reliability.call(tool, operation)
+            code, message = result.value.code.value, display(result.value)
+            attempts = result.attempts
+        except CircuitOpenError:
+            code, message = "CIRCUIT_OPEN", "The lookup service is temporarily unavailable."
+            attempts = 0
+        except (sqlite3.Error, RuntimeError, TimeoutError, OSError):
             code, message = "TOOL_UNAVAILABLE", "The lookup service is currently unavailable."
-        else:
-            code, message = result.code.value, display(result)
+            attempts = 3
         self._emit("tool_end", call_id=call_id, tool=tool, code=code,
+                   attempts=attempts,
                    latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
         return code, message

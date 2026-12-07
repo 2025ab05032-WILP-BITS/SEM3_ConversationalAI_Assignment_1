@@ -138,7 +138,7 @@ class AgentTests(unittest.TestCase):
         with patch("service_mate.agent.get_outage", side_effect=sqlite3.OperationalError):
             self.assertEqual(agent.turn(NORTH_REQUEST).outcomes, ("TOOL_UNAVAILABLE", "CONDITION_UNKNOWN"))
             self.assertEqual(agent.turn("Check the outage in North and show my bill.").outcomes,
-                             ("TOOL_UNAVAILABLE", "BILL_FOUND"))
+                             ("CIRCUIT_OPEN", "BILL_FOUND"))
 
     def test_reading_request_requires_confirmation_and_commits_once(self):
         reading = {"kind": "reading_submit", "args": {"reading_kwh": 1235}}
