@@ -70,7 +70,6 @@ class Agent:
         self.awaiting_reading_value = False
         self.turn_index = 0
         self.reliability = ReliabilityController(connection)
-        self.memory = MemoryStore(connection, self.customer_id, session_id)
         pending = connection.execute(
             """SELECT operation_id FROM reading_operations
                WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
