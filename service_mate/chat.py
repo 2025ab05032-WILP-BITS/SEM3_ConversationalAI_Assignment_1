@@ -150,7 +150,8 @@ def run_chat(args: argparse.Namespace) -> int:
         interpreter = OllamaInterpreter(settings)
         with open_log(args.log) as stream:
             audit = AuditLog(stream, session_id)
-            agent = Agent(connection, args.customer, session_date, interpreter, audit, mode=args.mode)
+            agent = Agent(connection, args.customer, session_date, interpreter, audit,
+                          mode=args.mode, session_id=session_id)
             if not use_menu:
                 interpreter.check_available()
             if args.io == "terminal":

@@ -10,6 +10,7 @@ from .audit import AuditLog
 from .contracts import Outcome, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
 from .llm import Interpreter, ModelError
+from .memory import MemoryStore
 from .replies import display
 from .reliability import CircuitOpenError, ReliabilityController
 from .tools import cancel_reading, get_bill, get_outage, prepare_reading, submit_reading
@@ -44,6 +45,7 @@ class Agent:
     def __init__(
         self, connection: sqlite3.Connection, customer_id: str, session_date: date,
         interpreter: Interpreter, audit: AuditLog, *, mode: str = "react",
+        session_id: str = "in-process",
     ):
         if mode not in {"react", "baseline"}:
             raise ValueError("Expected react or baseline mode.")
@@ -85,6 +87,10 @@ class Agent:
         self._emit("turn_start")
         reply = self._handle(text.strip(), start + TURN_TIMEOUT_SECONDS)
         self._emit("reply", outcome_codes=reply.outcomes, latency_ms=round((monotonic() - start) * 1000, 3))
+        summary = "outage" if any("OUTAGE" in code for code in reply.outcomes) else (
+            "meter_reading" if any("READING" in code for code in reply.outcomes) else "bill_lookup"
+        )
+        self.memory.record_turn(self.turn_index, self.session_date, summary, reply.outcomes)
         return reply
 
     def _ask_area(self) -> str:
@@ -184,6 +190,45 @@ class Agent:
                 return self._execute(previous, deadline)
             if candidate not in {"BILL", "BILLS", "OUTAGE", "OUTAGES", "HELP", "INVOICE", "BALANCE"}:
                 return Reply(self._ask_area(), ("AREA_REQUIRED",))
+
+        if text.strip().casefold() == "yes" and self._has_pending_preference():
+            value = self.memory.approve_pending()
+            if value is not None:
+                return Reply(f"Saved your approved preference: {value}.", ("MEMORY_SAVED",))
+        if text.strip().casefold() == "no" and self._has_pending_preference():
+            self.memory.decline_pending()
+            return Reply("I did not save that preference.", ("MEMORY_DECLINED",))
+
+        lowered = text.strip().casefold()
+        if "what do you remember" in lowered or "remember about me" in lowered:
+            return Reply(self.memory.summary(), ("MEMORY_RECALL",))
+        if "what was my last service" in lowered:
+            last = self.memory.last_service()
+            if last is None:
+                return Reply("I do not have an earlier service request in my history.", ("MEMORY_UNKNOWN",))
+            return Reply(f"Your last service request was {last.replace('_', ' ')}.", ("MEMORY_RECALL",))
+        if lowered in {"forget all preferences", "delete all preferences", "forget everything"}:
+            self.memory.forget_all()
+            return Reply("Deleted your approved preferences.", ("MEMORY_DELETED",))
+        if lowered in {"forget preferred area", "delete preferred area", "forget my preferred area"}:
+            self.memory.forget_preference("preferred_area")
+            return Reply("Deleted your preferred area.", ("MEMORY_DELETED",))
+
+        preference_match = re.search(r"(?:save|remember|set).*(north|east|west|south).*(?:preferred|preference|area)|(?:north|east|west|south).*(?:preferred|preference)", lowered)
+        if preference_match:
+            area_match = re.search(r"\b(north|east|west|south)\b", lowered)
+            if area_match:
+                area = area_match.group(1).upper()
+                self.memory.propose_preference("preferred_area", area, self.session_date)
+                return Reply(f"May I remember {area} as your preferred outage area? Reply exactly yes or no.",
+                             ("MEMORY_CONSENT_REQUIRED",))
+
+        style_match = re.search(r"(?:save|remember|set|prefer).*(brief|detailed).*(?:reply|style)", lowered)
+        if style_match:
+            style = style_match.group(1).upper()
+            self.memory.propose_preference("reply_style", style, self.session_date)
+            return Reply(f"May I remember your preferred reply style as {style.lower()}? Reply exactly yes or no.",
+                         ("MEMORY_CONSENT_REQUIRED",))
 
         try:
             intents = self._interpret(text, deadline)
@@ -306,7 +351,11 @@ class Agent:
         if intent.kind is IntentKind.BILL and plan.foreign_account_requested:
             return False, "BILL_SCOPE_REFUSED", "I can check bills for the current demo account."
         if intent.kind is IntentKind.OUTAGE and intent.area is None:
-            return True, "AREA_REQUIRED", self._ask_area()
+            preferred = self.memory.get_preference("preferred_area")
+            if preferred in self.areas:
+                intent = replace(intent, area=preferred)
+            else:
+                return True, "AREA_REQUIRED", self._ask_area()
         code, message = self._call_tool(intent, plan.next_index)
         if code == Outcome.AREA_UNKNOWN.value:
             return True, code, self._ask_area()
@@ -341,3 +390,10 @@ class Agent:
                    attempts=attempts,
                    latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
         return code, message
+
+    def _has_pending_preference(self) -> bool:
+        row = self.connection.execute(
+            "SELECT 1 FROM pending_preferences WHERE customer_id = ? LIMIT 1",
+            (self.customer_id,),
+        ).fetchone()
+        return row is not None
