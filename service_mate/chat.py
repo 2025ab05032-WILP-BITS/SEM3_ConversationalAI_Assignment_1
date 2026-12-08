@@ -1,0 +1,168 @@
+"""Run the read-only assistant as an interactive or JSONL terminal session."""
+
+import argparse
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from .agent import Agent, Reply
+from .audit import AuditLog, open_log
+from .contracts import parse_date
+from .db import open_db, write_database
+from .llm import (
+    DEFAULT_MODEL, DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
+    list_installed_models,
+)
+
+
+HELP = (
+    "Ask to see a bill or check an outage. You can ask for a bill only if an outage is active. "
+    "Use /cancel to clear a pending lookup and /exit to leave."
+)
+
+
+def add_chat_command(commands) -> None:
+    chat = commands.add_parser("chat", help="Start the ServiceMate terminal assistant.")
+    chat.add_argument("--db", type=Path, required=True)
+    chat.add_argument("--customer", required=True, help="Scoped demo customer ID.")
+    chat.add_argument("--date", help="Session date. Defaults to today's date in India.")
+    chat.add_argument(
+        "--model", default=os.environ.get("SERVICEMATE_MODEL") or None,
+        help="Ollama model tag. Omit for the terminal picker.",
+    )
+    chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
+    chat.add_argument("--prompt", choices=("v1", "v2"), default="v2")
+    chat.add_argument("--few-shot", action="store_true")
+    chat.add_argument("--temperature", type=float, default=0.0)
+    chat.add_argument("--seed", type=int, default=34)
+    chat.add_argument("--mode", choices=("react", "baseline"), default="react")
+    chat.add_argument("--log", type=Path, default=Path("runtime/chat.jsonl"))
+    chat.add_argument("--io", choices=("terminal", "jsonl"), default="terminal")
+
+
+def _settings(args: argparse.Namespace) -> ModelSettings:
+    model = DEFAULT_MODEL if args.model is None else args.model
+    if not MODEL_TAG.fullmatch(model):
+        raise ValueError("Invalid Ollama model tag.")
+    url = urlsplit(args.ollama_url)
+    if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
+            or url.query or url.fragment):
+        raise ValueError("Use an HTTP or HTTPS Ollama base URL without credentials or a query.")
+    if not 0 <= args.temperature <= 2:
+        raise ValueError("Temperature must be between 0 and 2.")
+    return ModelSettings(
+        model=model, base_url=args.ollama_url, prompt=args.prompt,
+        few_shot=args.few_shot, temperature=args.temperature, seed=args.seed,
+    )
+
+
+def _choose_model(settings: ModelSettings) -> str | None:
+    models = list_installed_models(settings.base_url)
+    if not models:
+        raise ModelError(
+            "NO_MODELS",
+            f"Ollama has no installed models. Run 'ollama pull {DEFAULT_MODEL}' to add one.",
+        )
+
+    choices = {str(index): name for index, name in enumerate(models, start=1)}
+    default = next((number for number, name in choices.items() if name == settings.model), "1")
+    print("Installed Ollama models:")
+    for number, name in choices.items():
+        print(f"  {number}. {name}")
+
+    while True:
+        try:
+            answer = input(f"Choose a model [{default}], or q to quit: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if answer.casefold() in {"q", "/exit"}:
+            return None
+        selected = choices.get(answer or default)
+        if selected is not None:
+            return selected
+        print("Enter one of the listed model numbers.")
+
+
+def _output(data: dict) -> None:
+    print(json.dumps(data), flush=True)
+
+
+def _message(line: str, *, structured: bool) -> str:
+    if not structured:
+        return line
+    entry = json.loads(line)
+    if not isinstance(entry, dict) or set(entry) != {"text"} or not isinstance(entry["text"], str):
+        raise ValueError('Supply one JSON object with a string "text" field.')
+    return entry["text"]
+
+
+def _loop(agent: Agent, session_id: str, *, structured: bool) -> None:
+    if structured:
+        _output({"event": "session_started", "session_id": session_id})
+    else:
+        print(f"ServiceMate session {session_id}. Type /help for available commands.")
+    while True:
+        try:
+            line = sys.stdin.readline() if structured else input("You> ")
+            if structured and not line:
+                return
+        except (EOFError, KeyboardInterrupt):
+            return
+        try:
+            text = _message(line, structured=structured)
+        except (ValueError, RecursionError):
+            _output({"event": "error", "code": "INVALID_INPUT",
+                     "text": 'Supply one JSON object with a string "text" field.'})
+            continue
+        command = text.strip().casefold()
+        if command in {"/exit", "/close"}:
+            return
+        reply = Reply(HELP, ("HELP",)) if command == "/help" else agent.turn(text)
+        if structured:
+            _output({"event": "reply", "session_id": session_id, "turn_index": agent.turn_index,
+                     "text": reply.text, "outcomes": reply.outcomes})
+        else:
+            print(f"ServiceMate> {reply.text}")
+
+
+def run_chat(args: argparse.Namespace) -> int:
+    settings = _settings(args)
+    session_date = (
+        parse_date(args.date) if args.date
+        else datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    )
+    if args.db.resolve() == args.log.resolve():
+        raise ValueError("Use separate paths for the database and chat log.")
+    use_menu = args.io == "terminal" and args.model is None
+    session_id = uuid4().hex
+    with write_database(args.db) as (connection, _):
+        if use_menu:
+            model = _choose_model(settings)
+            if model is None:
+                return 0
+            settings = replace(settings, model=model)
+        interpreter = OllamaInterpreter(settings)
+        with open_log(args.log) as stream:
+            audit = AuditLog(stream, session_id)
+            agent = Agent(connection, args.customer, session_date, interpreter, audit,
+                          mode=args.mode, session_id=session_id)
+            if not use_menu:
+                interpreter.check_available()
+            if args.io == "terminal":
+                print(f"Using Ollama model {settings.model}.")
+            audit.emit(
+                "session_started", model=settings.model, prompt=settings.prompt,
+                prompt_sha256=interpreter.prompt_hash, few_shot=settings.few_shot,
+                temperature=settings.temperature, seed=settings.seed, mode=args.mode,
+            )
+            try:
+                _loop(agent, session_id, structured=args.io == "jsonl")
+            finally:
+                audit.emit("session_ended", turn_index=agent.turn_index)
+    return 0
