@@ -1,0 +1,32 @@
+{
+  "areas": [
+    {"area_id": "NORTH"},
+    {"area_id": "EAST"},
+    {"area_id": "WEST"},
+    {"area_id": "SOUTH"}
+  ],
+  "customers": [
+    {"customer_id": "C001", "area_id": "NORTH"},
+    {"customer_id": "C002", "area_id": "EAST"},
+    {"customer_id": "C003", "area_id": "WEST"}
+  ],
+  "meters": [
+    {"meter_id": "M001", "customer_id": "C001"},
+    {"meter_id": "M002", "customer_id": "C002"},
+    {"meter_id": "M003", "customer_id": "C003"}
+  ],
+  "bills": [
+    {"bill_id": "B101", "customer_id": "C001", "period": "2026-11", "amount_paise": 84250, "status": "DUE", "due_date": "2026-11-25"},
+    {"bill_id": "B102", "customer_id": "C001", "period": "2026-10", "amount_paise": 79500, "status": "PAID", "due_date": "2026-10-25"},
+    {"bill_id": "B201", "customer_id": "C002", "period": "2026-11", "amount_paise": 41000, "status": "DUE", "due_date": "2026-11-26"}
+  ],
+  "outages": [
+    {"outage_id": "O101", "area_id": "NORTH", "start_date": "2026-11-18", "end_date": "2026-11-24", "summary_code": "PLANNED_MAINTENANCE"},
+    {"outage_id": "O201", "area_id": "EAST", "start_date": "2026-11-17", "end_date": "2026-11-19", "summary_code": "EQUIPMENT_FAULT"}
+  ],
+  "readings": [
+    {"reading_id": "R001", "meter_id": "M001", "reading_date": "2026-11-15", "value_kwh": 1200},
+    {"reading_id": "R002", "meter_id": "M002", "reading_date": "2026-11-14", "value_kwh": 450},
+    {"reading_id": "R003", "meter_id": "M003", "reading_date": "2026-11-13", "value_kwh": 900}
+  ]
+}
