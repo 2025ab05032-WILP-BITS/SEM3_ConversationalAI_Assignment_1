@@ -179,6 +179,37 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS conversation_turns (
+            conversation_turn_id INTEGER PRIMARY KEY,
+            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+            session_id TEXT NOT NULL,
+            turn_index INTEGER NOT NULL,
+            session_date TEXT NOT NULL,
+            summary_code TEXT NOT NULL,
+            outcomes TEXT NOT NULL,
+            UNIQUE (session_id, turn_index)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS customer_preferences (
+            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            consented INTEGER NOT NULL CHECK (consented IN (0, 1)),
+            updated_date TEXT NOT NULL,
+            PRIMARY KEY (customer_id, key)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS pending_preferences (
+            pending_id INTEGER PRIMARY KEY,
+            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            proposed_date TEXT NOT NULL
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS tool_circuits (
             tool_name TEXT PRIMARY KEY NOT NULL,
             state TEXT NOT NULL CHECK (state IN ('CLOSED', 'OPEN')),

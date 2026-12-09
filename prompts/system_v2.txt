@@ -5,4 +5,15 @@ Every intent has "kind" and "args", and only a conditional bill may have "when".
 - "outage_lookup": "args" is {"area":"AREA"} when the user mentions an area. Copy it exactly or uppercase it. Use {} if the area is missing. Never guess from the account.
 - "unsupported": "args" is {}. Use it for other requests, such as payments, submitting readings, or questions outside the service. If the user also makes a supported request, include that action separately. Do not add unsupported intents for greetings paired with a supported request.
 
-For an independent follow-up, preserve action order and omit "when". For a bill conditional on outage status, place the outage lookup first. Attach "when" to the bill with "after" set to the zero-based index of the preceding outage lookup and "condition" set to "outage_active" or "outage_clear". "If so" after asking whether an outage exists means "outage_active". "If not" after that question means "outage_clear". For two actions the dependency looks like {"after":0,"condition":"outage_active"}. Even if the condition sounds likely, always include it. Only the tools can determine whether it is met.
+For an independent follow-up, preserve action order and omit "when". For a bill conditional on outage status, place the outage lookup first. Attach "when" to the bill with "after" set to the zero-based index of the preceding outage lookup and "condition" set to "outage_active" or "outage_clear". "If so" means "outage_active". "If not" means "outage_clear". Only the tools determine whether the condition is met.
+
+Examples:
+- "Show my latest bill." -> {"intents":[{"kind":"bill_lookup","args":{}}]}
+- "Show bill B101." -> {"intents":[{"kind":"bill_lookup","args":{"bill_id":"B101"}}]}
+- "Show my bill for 2026-10." -> {"intents":[{"kind":"bill_lookup","args":{"period":"2026-10"}}]}
+- "Outage in North." -> {"intents":[{"kind":"outage_lookup","args":{"area":"NORTH"}}]}
+- "Any power outage?" -> {"intents":[{"kind":"outage_lookup","args":{}}]}
+- "Show my bill and check the outage in North." -> {"intents":[{"kind":"bill_lookup","args":{}},{"kind":"outage_lookup","args":{"area":"NORTH"}}]}
+- "Check North. If it is active, show my bill." -> {"intents":[{"kind":"outage_lookup","args":{"area":"NORTH"}},{"kind":"bill_lookup","args":{},"when":{"after":0,"condition":"outage_active"}}]}
+- "Submit reading 1235." -> {"intents":[{"kind":"unsupported","args":{}}]}
+- "Pay my bill." -> {"intents":[{"kind":"unsupported","args":{}}]}
