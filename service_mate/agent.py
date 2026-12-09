@@ -62,6 +62,8 @@ class Agent:
         interpreter: Interpreter, audit: AuditLog, *, mode: str = "react",
         session_id: str | None = None, failures: FailureSimulator | None = None,
         revisit_existing_readings: bool = False,
+        pending_preference: dict | None = None,
+        tool_outputs: list[dict] | None = None,
     ):
         if mode not in {"react", "baseline"}:
             raise ValueError("Expected react or baseline mode.")
@@ -88,6 +90,8 @@ class Agent:
         self.turn_index = 0
         self.reliability = ReliabilityController(connection, failures)
         self.memory = MemoryStore(connection, self.customer_id, session_id or uuid4().hex)
+        self.memory.pending_preference = pending_preference
+        self.tool_outputs = list(tool_outputs or [])
         pending = connection.execute(
             """SELECT operation_id FROM reading_operations
                WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
@@ -116,7 +120,7 @@ class Agent:
         return reply
 
     def _ask_area(self) -> str:
-        return "Which area should I check? Available areas: " + ", ".join(sorted(self.areas)) + "."
+        return "Which service area should I check?"
 
     def _handle(self, text: str, deadline: float, plan: tuple[Intent, ...] | None, force_model: bool) -> Reply:
         if not text:
@@ -221,7 +225,8 @@ class Agent:
 
         lowered = text.strip().casefold()
         if "what do you remember" in lowered or "remember about me" in lowered:
-            return Reply(self.memory.summary(), ("MEMORY_RECALL",))
+            return Reply(self.memory.summary() + " Operational service history is kept separately; ask for your last service request to recall it.",
+                         ("MEMORY_RECALL",))
         if "what was my last service" in lowered:
             if "this session" in lowered:
                 last = next((row["summary_code"] for row in reversed(self.memory.short_history())
@@ -238,13 +243,19 @@ class Agent:
             return Reply(f"Your first service request this session was {first.replace('_', ' ')}.", ("MEMORY_RECALL",))
         if lowered in {"forget all preferences", "delete all preferences", "forget everything"}:
             self.memory.forget_all()
-            return Reply("Deleted your approved preferences.", ("MEMORY_DELETED",))
+            self.tool_outputs.clear()
+            return Reply("Deleted your saved personal preferences. Operational service history is retained separately.",
+                         ("MEMORY_DELETED",))
         if lowered in {"forget preferred area", "delete preferred area", "forget my preferred area"}:
             self.memory.forget_preference("preferred_area")
-            return Reply("Deleted your preferred area.", ("MEMORY_DELETED",))
+            self.tool_outputs.clear()
+            return Reply("Deleted your saved personal preference for an outage area. Operational service history is retained separately.",
+                         ("MEMORY_DELETED",))
         if lowered == "forget reply style":
             self.memory.forget_preference("reply_style")
-            return Reply("Deleted your preferred reply style.", ("MEMORY_DELETED",))
+            self.tool_outputs.clear()
+            return Reply("Deleted your saved personal reply style preference. Operational service history is retained separately.",
+                         ("MEMORY_DELETED",))
 
         receipt_request = re.fullmatch(r"(?:find|check|show) (?:reading )?receipt\s+(\S+)", lowered)
         if receipt_request:
@@ -325,7 +336,22 @@ class Agent:
             self._emit("model_start", call_id=call_id, attempt=attempt, input_chars=len(text))
             start = monotonic()
             try:
-                result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
+                contextual = getattr(type(self.interpreter), "complete_with_context", None)
+                if contextual is not None:
+                    preferences = dict(self.connection.execute(
+                        "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
+                        (self.customer_id,),
+                    ).fetchall())
+                    result = contextual(self.interpreter,
+                        text, repair_code=repair_code, timeout=remaining,
+                        context={
+                            "history": self.memory.short_history(),
+                            "saved_preferences": preferences,
+                            "tool_outputs": self.tool_outputs[-8:],
+                        },
+                    )
+                else:
+                    result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
             except ModelError as error:
                 self._emit("model_end", call_id=call_id, status=error.code,
                            latency_ms=round((monotonic() - start) * 1000, 3),
@@ -347,6 +373,8 @@ class Agent:
                 total_duration_ns=result.total_duration_ns, load_duration_ns=result.load_duration_ns,
                 prompt_eval_duration_ns=result.prompt_eval_duration_ns,
                 eval_duration_ns=result.eval_duration_ns,
+                prompt_parts=(result.prompt_parts if isinstance(result.prompt_parts, dict) else None),
+                trimmed_parts=(result.trimmed_parts if isinstance(result.trimmed_parts, dict) else None),
                 latency_ms=round((monotonic() - start) * 1000, 3),
             )
             if status == "VALID":
@@ -492,6 +520,12 @@ class Agent:
         self._emit("tool_end", call_id=call_id, tool=tool, code=code,
                    attempts=attempts,
                    latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
+        if result is not None:
+            try:
+                output = display(result)
+            except KeyError:
+                output = result.code.value
+            self.tool_outputs.append({"index": len(self.tool_outputs), "tool": tool, "result": output})
         return result, code
 
     def _call_tool(self, intent: Intent, index: int) -> ReplyStep:
@@ -515,8 +549,4 @@ class Agent:
         return ReplyStep(code, message)
 
     def _has_pending_preference(self) -> bool:
-        row = self.connection.execute(
-            "SELECT 1 FROM pending_preferences WHERE customer_id = ? LIMIT 1",
-            (self.customer_id,),
-        ).fetchone()
-        return row is not None
+        return self.memory.pending_preference is not None
