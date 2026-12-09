@@ -4,6 +4,8 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 from statistics import mean
+import subprocess
+import sys
 from uuid import uuid4
 
 import streamlit as st
@@ -149,24 +151,27 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
         exercise("If North has an outage, show my bill. (Static baseline)",
                  ("OUTAGE_ACTIVE", "BASELINE_CONDITIONAL"), (north, conditional))
     elif name == SCENARIOS[6]:
-        exercise("Remember North as my preferred outage area.", ("MEMORY_CONSENT_REQUIRED",))
-        exercise("yes", ("MEMORY_SAVED",), approval=current.account_view().approval_target)
-        exercise("Submit reading 5500", ("READING_CONFIRMATION_REQUIRED",), (reading,))
-        exercise("yes", ("READING_SUBMITTED",), approval=current.account_view().approval_target)
-        current = CustomerSession(database, folder, current.account, DEMO_DATE + timedelta(days=1),
-                                  settings=active.settings)
-        sessions.append(current)
-        exercise("What do you remember about me?", ("MEMORY_RECALL",), contains="preferred_area=NORTH")
-        exercise("What was my last service request?", ("MEMORY_RECALL",), contains="meter reading")
-        exercise("Any outage?", ("OUTAGE_ACTIVE",), (Intent(IntentKind.OUTAGE),))
-        exercise("Remember East as my preferred outage area.", ("MEMORY_CONSENT_REQUIRED",))
-        exercise("yes", ("MEMORY_SAVED",), approval=current.account_view().approval_target)
-        current = CustomerSession(database, folder, current.account, DEMO_DATE + timedelta(days=2),
-                                  settings=active.settings)
-        sessions.append(current)
-        exercise("Any outage?", ("OUTAGE_CLEAR",), (Intent(IntentKind.OUTAGE),))
-        exercise("Forget preferred area", ("MEMORY_DELETED",))
-        exercise("Any outage?", ("AREA_REQUIRED",), (Intent(IntentKind.OUTAGE),))
+        sessions = []
+        process_dir = folder / "dated-processes"
+        for phase, day in enumerate((DEMO_DATE - timedelta(days=1), DEMO_DATE,
+                                     DEMO_DATE + timedelta(days=1)), 1):
+            completed = subprocess.run(
+                [sys.executable, "-m", "experiments.task4_dates", "--db", str(database),
+                 "--logs", str(process_dir), "--date", day.isoformat(), "--phase", str(phase)],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            if completed.returncode:
+                raise RuntimeError(f"Dated memory process {phase} failed: {completed.stderr.strip()}")
+            result = json.loads(completed.stdout)
+            restarted = CustomerSession(database, process_dir, DEMO_ACCOUNT, day,
+                                        settings=active.settings)
+            restarted.session_id = result["session_id"]
+            sessions.append(restarted)
+            for check in result["checks"]:
+                steps.append({"Request": f"Process {phase}: {check['step']}",
+                              "Expected": "Pass", "Actual": "Pass" if check["pass"] else "Fail",
+                              "Check": "Pass" if check["pass"] else "Fail"})
+        current = sessions[-1]
     elif name == FIRST_SERVICE_SCENARIO:
         for text, expected, plan in P04_STEPS:
             exercise(text, expected, plan)
@@ -220,7 +225,8 @@ def _audit_view(sessions: list[CustomerSession]) -> None:
     if calls:
         st.dataframe([
             {"Turn": row["turn_index"], "Status": row["status"], "Input tokens": row["input_tokens"],
-             "Output tokens": row["output_tokens"], "Latency (ms)": row["latency_ms"]}
+             "Output tokens": row["output_tokens"], "Prompt parts": row.get("prompt_parts"),
+             "Trimmed parts": row.get("trimmed_parts"), "Latency (ms)": row["latency_ms"]}
             for row in calls
         ], hide_index=True)
     for number, session in enumerate(sessions, 1):

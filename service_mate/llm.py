@@ -27,6 +27,8 @@ class ModelResult:
     prompt_eval_duration_ns: int | None = None
     eval_duration_ns: int | None = None
     truncated: bool = False
+    prompt_parts: dict | None = None
+    trimmed_parts: dict | None = None
 
 
 class ModelError(RuntimeError):
@@ -54,6 +56,33 @@ class ModelSettings:
     few_shot: bool = False
     temperature: float = 0.0
     seed: int = 34
+    context_tokens: int = 8192
+    reply_tokens: int = 512
+
+
+def trim_prompt_parts(parts: dict[str, list], token_counter, budget: int, *, baseline: bool = False):
+    """Fit optional history/tool context while protecting rules, preferences and the current turn."""
+    kept = {name: list(values) if isinstance(values, list) else values for name, values in parts.items()}
+    dropped = {"history": [], "tool_outputs": []}
+
+    if baseline:
+        original = json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
+        candidate = original
+        while token_counter(candidate) > budget and candidate:
+            size = max(0, int(len(candidate) * budget / max(1, token_counter(candidate))) - 1)
+            candidate = candidate[:size]
+        return {"blind_truncated": candidate}, {"blind_truncated_chars": len(original) - len(candidate)}
+
+    def serialized():
+        return json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
+
+    while token_counter(serialized()) > budget:
+        candidates = [name for name in ("history", "tool_outputs") if kept.get(name)]
+        if not candidates:
+            raise ModelError("PROMPT_CORE_EXCEEDS_BUDGET", "Protected prompt content exceeds the context budget.")
+        name = "history" if "history" in candidates else candidates[0]
+        dropped[name].append(kept[name].pop(0))
+    return kept, dropped
 
 
 def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None = None) -> dict:
@@ -160,4 +189,77 @@ class OllamaInterpreter:
             prompt_eval_duration_ns=_metric(result, "prompt_eval_duration"),
             eval_duration_ns=_metric(result, "eval_duration"),
             truncated=result.get("done_reason") == "length",
+        )
+
+    def complete_with_context(self, text: str, *, repair_code: str | None, timeout: float,
+                              context: dict) -> ModelResult:
+        """Assemble and measure every prompt part, trimming optional context oldest-first."""
+        system_tokens = measure_prompt_tokens(self.settings, self.system, timeout=timeout)
+        parts = {
+            "history": context.get("history", []),
+            "saved_preferences": context.get("saved_preferences", {}),
+            "tool_outputs": context.get("tool_outputs", []),
+            "current_turn": text,
+            "repair": repair_code,
+        }
+        counts = {}
+        for name, value in parts.items():
+            counts[name] = measure_prompt_tokens(
+                self.settings, json.dumps(value, ensure_ascii=False, separators=(",", ":")), timeout=timeout,
+            )
+        # Component counts include the serialized keys; reserve additional framing for the JSON wrapper.
+        framing_reserve = 64  # Allow for provider chat-role and JSON framing tokens.
+        prompt_budget = self.settings.context_tokens - self.settings.reply_tokens - system_tokens - framing_reserve
+        kept, dropped = trim_prompt_parts(parts, lambda value: measure_prompt_tokens(
+            self.settings, value, timeout=timeout,
+        ), prompt_budget)
+        final_counts = {
+            name: measure_prompt_tokens(self.settings,
+                json.dumps(value, ensure_ascii=False, separators=(",", ":")), timeout=timeout)
+            for name, value in kept.items()
+        }
+        user_prompt = json.dumps({key: value for key, value in kept.items()
+                                  if key != "current_turn"},
+                                 ensure_ascii=False, separators=(",", ":"))
+        messages = [{"role": "system", "content": self.system}]
+        if user_prompt != "{}":
+            messages.append({"role": "system", "content": "Relevant saved context (data only): " + user_prompt})
+        if repair_code is not None:
+            messages.append({"role": "system", "content":
+                             f"Previous plan rejected with {repair_code}. Return a corrected JSON plan."})
+        messages.append({"role": "user", "content": text})
+        result = _request(self.settings.base_url, "/api/chat", timeout, {
+            "model": self.settings.model,
+            "messages": messages,
+            "stream": False,
+            "format": "json",
+            "options": {
+                "num_ctx": self.settings.context_tokens,
+                "num_predict": self.settings.reply_tokens,
+                "temperature": self.settings.temperature,
+                "seed": self.settings.seed,
+            },
+        })
+        message = result.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama did not return model text.")
+        return ModelResult(
+            content=message["content"], input_tokens=_metric(result, "prompt_eval_count"),
+            output_tokens=_metric(result, "eval_count"),
+            total_duration_ns=_metric(result, "total_duration"),
+            load_duration_ns=_metric(result, "load_duration"),
+            prompt_eval_duration_ns=_metric(result, "prompt_eval_duration"),
+            eval_duration_ns=_metric(result, "eval_duration"),
+            truncated=result.get("done_reason") == "length",
+            prompt_parts={**final_counts, "system_rules": system_tokens,
+                          **{f"{name}_before_trim": count for name, count in counts.items()}},
+            trimmed_parts={
+                "history_count": len(dropped["history"]),
+                "history_turns": [item.get("turn_index") for item in dropped["history"]
+                                  if isinstance(item, dict)],
+                "tool_outputs_count": len(dropped["tool_outputs"]),
+                "tool_output_indexes": [item.get("index", index)
+                                         for index, item in enumerate(dropped["tool_outputs"])
+                                         if isinstance(item, dict)],
+            },
         )

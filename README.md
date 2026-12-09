@@ -45,6 +45,8 @@ In **Chat**, turn on **Use Ollama for guided requests** to send guided bill, out
 
 Use **Start a demo session** with **Keep current database** to revisit the same account on a different date. A browser refresh clears the visible transcript. Saved preferences, receipts, pending reading operations, and tool circuit state live in SQLite. Readings are demo data, and the account picker represents a synthetic identity switch for local presentation.
 
+Preference proposals stay in the active session's memory and enter SQLite only after explicit approval. “What do you remember about me?” reports approved personal preferences; service requests are retained separately as operational history and can be queried with “What was my last service request?” Forgetting preferences deletes personal preference rows while retaining operational service history. The default Ollama budget is 8,192 context tokens with 512 reserved for generation; measured system rules, history, preferences, tool results, and the current turn are fitted within the remaining input budget.
+
 ## Team implementation workflow
 
 Use the existing modules and fixed scenarios rather than starting a second application structure.

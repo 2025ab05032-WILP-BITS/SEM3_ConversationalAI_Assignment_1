@@ -13,7 +13,7 @@ from service_mate.agent import Agent
 from service_mate.audit import AuditLog
 from service_mate.db import initialize_db, open_db, write_database
 from service_mate.intents import Intent, IntentKind
-from service_mate.llm import ModelError, ModelResult
+from service_mate.llm import ModelError, ModelResult, ModelSettings, OllamaInterpreter, trim_prompt_parts
 from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW, MemoryStore
 from ui.backend import CustomerSession, compare_history, measure_history
 
@@ -51,6 +51,8 @@ class MemoryStoreTests(unittest.TestCase):
         memory = self.memory()
         memory.propose_preference("preferred_area", "NORTH", DAY)
         self.assertIsNone(memory.get_preference("preferred_area"))
+        self.assertEqual(self.connection.execute("SELECT count(*) FROM pending_preferences").fetchone()[0], 0)
+        self.assertEqual(self.connection.execute("SELECT count(*) FROM customer_preferences").fetchone()[0], 0)
 
         self.assertEqual(memory.approve_pending(), "NORTH")
         self.assertEqual(memory.get_preference("preferred_area"), "NORTH")
@@ -259,6 +261,64 @@ class MemoryAgentTests(unittest.TestCase):
 
         recall = agent.turn("What do you remember about me?")
         self.assertIn("do not remember", recall.text)
+        self.assertIn("Operational service history is kept separately", recall.text)
+
+    def test_preference_proposal_and_value_never_enter_audit_log(self):
+        import io
+        output = io.StringIO()
+        agent = Agent(self.connection, "C001", DAY,
+                      ScriptedInterpreter('{"intents":[{"kind":"unsupported","args":{}}]}'),
+                      AuditLog(output, "privacy-test"), session_id="privacy-test")
+        agent.turn("Remember North as my preferred outage area")
+        self.assertNotIn("NORTH", output.getvalue().upper())
+        self.assertNotIn("C001", output.getvalue())
+        self.assertEqual(self.connection.execute("SELECT count(*) FROM pending_preferences").fetchone()[0], 0)
+
+
+class PromptTrimmingTests(unittest.TestCase):
+    def test_model_prompt_contains_and_accounts_for_all_context_parts(self):
+        interpreter = OllamaInterpreter(ModelSettings())
+        context = {
+            "history": [{"turn_index": 2, "summary_code": "outage", "outcomes": ["OUTAGE_ACTIVE"]}],
+            "saved_preferences": {"preferred_area": "NORTH"},
+            "tool_outputs": [{"index": 0, "tool": "get_outage", "result": "Active outage"}],
+        }
+        with (patch("service_mate.llm.measure_prompt_tokens",
+                    side_effect=lambda settings, prompt, timeout=120: (len(prompt.encode()) + 3) // 4),
+              patch("service_mate.llm._request", return_value={
+                  "message": {"content": '{"intents":[{"kind":"outage_lookup","args":{}}]}'},
+                  "prompt_eval_count": 300, "eval_count": 20,
+              }) as request):
+            result = interpreter.complete_with_context("Any outage?", repair_code=None,
+                                                       timeout=10, context=context)
+        payload = request.call_args.args[3]
+        self.assertEqual(payload["options"]["num_ctx"], 8192)
+        self.assertEqual(payload["options"]["num_predict"], 512)
+        self.assertEqual(payload["messages"][-1], {"role": "user", "content": "Any outage?"})
+        context_prompt = payload["messages"][1]["content"]
+        for value in ("history", "saved_preferences", "tool_outputs", "NORTH", "Active outage"):
+            self.assertIn(value, context_prompt)
+        self.assertIn("history", result.prompt_parts)
+        self.assertEqual(result.input_tokens, 300)
+
+    def test_overflow_trims_old_history_before_tools_and_protects_current_turn_and_preferences(self):
+        token_counter = lambda text: (len(text.encode("utf-8")) + 3) // 4
+        parts = {
+            "system_rules": "protect account scope and confirmation rules" * 3,
+            "history": [{"turn_index": index, "text": "ordinary detail " * 25} for index in range(1, 5)],
+            "saved_preferences": {"preferred_area": "NORTH"},
+            "tool_outputs": [{"tool": "get_outage", "result": "service result " * 20} for _ in range(2)],
+            "current_turn": "Check North outage now",
+        }
+        retained, dropped = trim_prompt_parts(parts, token_counter, 300)
+        baseline, baseline_dropped = trim_prompt_parts(parts, token_counter, 300, baseline=True)
+        self.assertLess(token_counter(json.dumps(retained, separators=(",", ":"))), 300)
+        self.assertTrue(retained["system_rules"])
+        self.assertEqual(retained["saved_preferences"], parts["saved_preferences"])
+        self.assertEqual(retained["current_turn"], parts["current_turn"])
+        self.assertTrue(dropped["history"])
+        self.assertGreater(baseline_dropped["blind_truncated_chars"], 0)
+        self.assertNotIn("saved_preferences", baseline["blind_truncated"])
 
 
 if __name__ == "__main__":

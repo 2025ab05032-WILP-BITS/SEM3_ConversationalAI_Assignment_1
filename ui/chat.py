@@ -70,7 +70,10 @@ def _bill_card(data: Bill, detailed: bool) -> None:
 
 def render_reply(reply: Reply, *, detailed: bool = False) -> None:
     if not reply.steps:
-        st.warning(reply.text) if WARNINGS.intersection(reply.outcomes) else st.write(reply.text)
+        if WARNINGS.intersection(reply.outcomes):
+            st.warning(reply.text)
+        else:
+            st.write(reply.text)
         return
     for step in reply.steps:
         data = step.data
