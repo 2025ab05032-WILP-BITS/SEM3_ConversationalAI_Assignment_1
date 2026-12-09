@@ -129,8 +129,31 @@
     "input": "Submit reading 1235.",
     "intents": [
       {
-        "kind": "unsupported",
-        "args": {}
+        "kind": "reading_submit",
+        "args": {
+          "reading_kwh": 1235
+        }
+      }
+    ]
+  },
+  {
+    "input": "If there is no outage in East, submit reading 5500.",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "EAST"
+        }
+      },
+      {
+        "kind": "reading_submit",
+        "args": {
+          "reading_kwh": 5500
+        },
+        "when": {
+          "after": 0,
+          "condition": "outage_clear"
+        }
       }
     ]
   }

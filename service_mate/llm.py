@@ -115,7 +115,8 @@ class OllamaInterpreter:
         self.settings = settings
         self.system = (PROMPTS / f"system_{settings.prompt}.txt").read_text(encoding="utf-8").strip()
         if settings.few_shot:
-            examples = (PROMPTS / "few_shot_examples.json").read_text(encoding="utf-8")
+            examples_file = "few_shot_examples.json" if settings.prompt == "v3" else "few_shot_examples_v1v2.json"
+            examples = (PROMPTS / examples_file).read_text(encoding="utf-8")
             self.system += "\n\nExamples of inputs and corresponding plans:\n" + examples
         self.prompt_hash = sha256(self.system.encode("utf-8")).hexdigest()
 

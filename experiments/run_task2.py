@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from service_mate.intents import PlanError, parse_plan
-from service_mate.llm import ModelSettings, OllamaInterpreter
+from service_mate.llm import ModelError, ModelSettings, OllamaInterpreter
 
 
 CASES = ROOT / "experiments" / "task2_cases.json"
@@ -51,19 +51,31 @@ def result_row(case, config, expected, result=None, error=None):
     }
 
 
-def run_case(interpreter, case, config):
+def run_case(interpreter, case, config, expected=None, timeout=30):
+    expected = expected if expected is not None else case["expected"]
     repair_code = None
     repairs = 0
     start = time.monotonic()
     parsed = None
     error = None
+    error_type = None
+    valid = False
+    exact = False
+    output = None
+    latency = None
 
-    for attempt in (1, 2):
+    for attempt in range(2):
         try:
-            output = interpreter.complete(case["input"], repair_code=repair_code, timeout=30)
+            if attempt == 0 and "first_output" in case:
+                # Recovery fixtures inject a known bad first response so this
+                # test does not depend on the model reproducing malformed JSON.
+                content = case["first_output"]
+            else:
+                output = interpreter.complete(case["input"], repair_code=repair_code, timeout=timeout)
+                content = output.content
             latency = round((time.monotonic() - start) * 1000, 3)
             try:
-                intents = parse_plan(output.content, case["input"], AREAS)
+                intents = parse_plan(content, case["input"], AREAS)
                 parsed_intents = []
                 for item in intents:
                     args = {}
@@ -87,12 +99,10 @@ def run_case(interpreter, case, config):
                         }
                     parsed_intents.append(parsed_intent)
                 parsed = {"intents": parsed_intents}
-                if parsed == case["expected"]:
-                    exact = True
-                else:
-                    exact = False
+                exact = parsed == expected
                 valid = True
                 error = None
+                error_type = None
                 break
             except PlanError as exc:
                 repairs += 1
@@ -100,13 +110,28 @@ def run_case(interpreter, case, config):
                 valid = False
                 exact = False
                 error = exc.code
+                error_type = "plan_error"
                 continue
         except Exception as exc:
             latency = round((time.monotonic() - start) * 1000, 3)
             valid = False
             exact = False
-            error = type(exc).__name__ + ":" + str(exc)
+            error = exc.code if isinstance(exc, ModelError) else type(exc).__name__
+            error_type = "provider_error" if isinstance(exc, ModelError) else "runtime_error"
             break
+
+    if exact:
+        outcome = "exact"
+    elif valid:
+        outcome = "valid_incorrect"
+    elif error == "TIMEOUT":
+        outcome = "timeout"
+    elif error_type == "provider_error":
+        outcome = "provider_error"
+    elif error_type == "plan_error":
+        outcome = "invalid_output"
+    else:
+        outcome = "runtime_error"
 
     return {
         "ts_utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
@@ -114,15 +139,17 @@ def run_case(interpreter, case, config):
         "category": case["category"],
         "input": case["input"],
         "config": config,
-        "expected": case["expected"],
+        "expected": expected,
         "parsed": parsed,
         "valid": valid,
         "exact": exact,
+        "outcome": outcome,
         "repair_count": repairs,
         "latency_ms": latency,
-        "input_tokens": getattr(output if 'output' in locals() else None, "input_tokens", None),
-        "output_tokens": getattr(output if 'output' in locals() else None, "output_tokens", None),
+        "input_tokens": getattr(output, "input_tokens", None),
+        "output_tokens": getattr(output, "output_tokens", None),
         "error": error,
+        "error_type": error_type,
     }
 
 
@@ -132,12 +159,16 @@ def summarize(rows):
     categories = sorted({row["category"] for row in rows})
     for config in configs:
         subset = [row for row in rows if row["config"] == config]
+        outcomes = {outcome: sum(row.get("outcome") == outcome for row in subset)
+                    for outcome in ("exact", "valid_incorrect", "invalid_output", "timeout", "provider_error", "runtime_error")}
         summary[config] = {
             "cases": len(subset),
             "valid_json_shape": sum(row["valid"] for row in subset),
-            "valid_json_shape_pct": round(100 * sum(row["valid"] for row in subset) / len(subset), 2),
+            "valid_json_shape_pct": round(100 * sum(row["valid"] for row in subset) / len(subset), 2) if subset else 0,
             "exact_plan": sum(row["exact"] for row in subset),
-            "exact_plan_pct": round(100 * sum(row["exact"] for row in subset) / len(subset), 2),
+            "exact_plan_pct": round(100 * sum(row["exact"] for row in subset) / len(subset), 2) if subset else 0,
+            "outcomes": outcomes,
+            "timeouts": outcomes["timeout"],
             "repair_count": sum(row["repair_count"] for row in subset),
             "mean_latency_ms": round(sum(row["latency_ms"] or 0 for row in subset) / len(subset), 3),
             "input_tokens": sum(row["input_tokens"] or 0 for row in subset),
@@ -150,7 +181,9 @@ def summarize(rows):
                 summary[config]["by_category"][category] = {
                     "cases": len(group),
                     "exact": sum(row["exact"] for row in group),
-                    "exact_pct": round(100 * sum(row["exact"] for row in group) / len(group), 2),
+                    "exact_pct": round(100 * sum(row["exact"] for row in group) / len(group), 2) if group else 0,
+                    "outcomes": {outcome: sum(row.get("outcome") == outcome for row in group)
+                                 for outcome in outcomes},
                 }
     return summary
 
@@ -160,32 +193,32 @@ def main():
     parser.add_argument("--model", default="qwen3:4b")
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--timeout", type=float, default=30)
     args = parser.parse_args()
 
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     rows = []
 
-    with OUTPUT.open("w", encoding="utf-8") as stream:
-        for prompt in ("v1", "v2"):
-            for few_shot in (False, True):
-                config = f"model={args.model}|prompt={prompt}|few_shot={few_shot}|temperature=0|seed=34"
-                interpreter = OllamaInterpreter(ModelSettings(
-                    model=args.model,
-                    base_url=args.base_url,
-                    prompt=prompt,
-                    few_shot=few_shot,
-                    temperature=0.0,
-                    seed=34,
-                ))
-                for run in range(args.runs):
-                    for case in cases:
-                        row = run_case(interpreter, case, config)
-                        row["run"] = run + 1
-                        rows.append(row)
-                        stream.write(json.dumps(row, ensure_ascii=True) + "\n")
-                        stream.flush()
+    for prompt in ("v1", "v2", "v3"):
+        for few_shot in (False, True):
+            config = f"model={args.model}|prompt={prompt}|few_shot={few_shot}|temperature=0|seed=34"
+            interpreter = OllamaInterpreter(ModelSettings(
+                model=args.model,
+                base_url=args.base_url,
+                prompt=prompt,
+                few_shot=few_shot,
+                temperature=0.0,
+                seed=34,
+            ))
+            for run in range(args.runs):
+                for case in cases:
+                    expected = case.get("expected_by_prompt", {}).get(prompt, case["expected"])
+                    row = run_case(interpreter, case, config, expected=expected, timeout=args.timeout)
+                    row["run"] = run + 1
+                    rows.append(row)
 
     summary = summarize(rows)
+    OUTPUT.write_text("".join(json.dumps(row, ensure_ascii=True) + "\n" for row in rows), encoding="utf-8")
     SUMMARY.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
