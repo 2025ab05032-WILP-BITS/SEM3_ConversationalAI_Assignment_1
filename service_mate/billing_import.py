@@ -1,10 +1,11 @@
-"""Read the billing workbook and atomically import a dated snapshot."""
+"""Read billing source files and atomically import a dated snapshot."""
 
+import csv
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, DecimalException
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import sqlite3
 from xml.etree import ElementTree as ET
@@ -12,7 +13,7 @@ from zipfile import BadZipFile, ZipFile
 
 from .billing_schema import LEDGER_FIELDS, WORKBOOK_COLUMNS
 from .contracts import BillStatus, normalize_code, parse_date, parse_period
-from .db import write_database
+from .db import SEED_FIELDS, load_seed, write_database
 
 
 NS = {
@@ -23,6 +24,7 @@ NS = {
 OFFICE = "{" + NS["office"] + "}"
 TABLE = "{" + NS["table"] + "}"
 MAX_CONTENT_BYTES = 16 * 1024 * 1024
+SERVICE_FIELDS = {table: SEED_FIELDS[table] for table in ("areas", "outages")}
 SourceValue = str | int | float
 
 
@@ -62,21 +64,25 @@ def _cells(row: ET.Element) -> list[ET.Element]:
     return result
 
 
-def _value(cell: ET.Element, kind: str) -> SourceValue:
+def _cell_value(cell: ET.Element, kind: str) -> str:
     if kind == "text":
-        result = _displayed(cell)
-        if not result:
-            raise ValueError("text is missing")
-        return result
+        return _displayed(cell)
     if kind == "date":
-        iso = cell.get(OFFICE + "date-value")
-        if iso:
-            return parse_date(iso).isoformat()
-        return datetime.strptime(_displayed(cell), "%d-%m-%Y").date().isoformat()
+        return cell.get(OFFICE + "date-value") or _displayed(cell)
+    return cell.get(OFFICE + "value", "")
 
-    raw = cell.get(OFFICE + "value")
-    if raw is None:
-        raise ValueError("numeric cell has no saved value")
+
+def _value(raw: str, kind: str) -> SourceValue:
+    raw = raw.strip()
+    if kind == "text":
+        if not raw:
+            raise ValueError("text is missing")
+        return raw
+    if kind == "date":
+        if len(raw) == 10 and raw[4] == "-":
+            return parse_date(raw).isoformat()
+        return datetime.strptime(raw, "%d-%m-%Y").date().isoformat()
+
     amount = Decimal(raw)
     if not amount.is_finite() or abs(amount) > 10**12:
         raise ValueError("numeric value is out of range")
@@ -91,15 +97,15 @@ def _value(cell: ET.Element, kind: str) -> SourceValue:
     return int(amount)
 
 
-def _record(cells: list[ET.Element], position: int) -> dict[str, SourceValue]:
-    if len(cells) != len(WORKBOOK_COLUMNS):
+def _record(values: list[str], position: int) -> dict[str, SourceValue]:
+    if len(values) != len(WORKBOOK_COLUMNS):
         raise BillingImportError(f"Row {position} does not have all billing columns.")
     record = {}
-    for cell, (label, field, kind) in zip(cells, WORKBOOK_COLUMNS):
+    for raw, (label, field, kind) in zip(values, WORKBOOK_COLUMNS):
         try:
-            record[field] = _value(cell, kind)
+            record[field] = _value(raw, kind)
         except (ValueError, DecimalException) as error:
-            raise BillingImportError(f"Invalid workbook row {position}, column {label}.") from error
+            raise BillingImportError(f"Invalid billing row {position}, column {label}.") from error
     return record
 
 
@@ -129,12 +135,31 @@ def read_workbook(path: Path) -> Workbook:
                 continue
             if row.get(TABLE + "number-rows-repeated", "1") != "1":
                 raise BillingImportError(f"Unexpected repeated billing row {position}.")
-            records.append(_record(cells, position))
+            records.append(_record(
+                [_cell_value(cell, kind) for cell, (_, _, kind) in zip(cells, WORKBOOK_COLUMNS)],
+                position,
+            ))
         if found_header:
             if not records:
                 raise BillingImportError("The billing sheet has no data rows.")
             return Workbook(sha256(source).hexdigest(), sheet.get(TABLE + "name", ""), tuple(records))
     raise BillingImportError("No sheet has the expected billing ledger headers.")
+
+
+def _read_csv(path: Path) -> Workbook:
+    source = path.read_bytes()
+    if len(source) > MAX_CONTENT_BYTES:
+        raise BillingImportError("Billing CSV exceeds the supported size.")
+    try:
+        rows = csv.reader(StringIO(source.decode("utf-8-sig"), newline=""), strict=True)
+        if next(rows, None) != [label for label, _, _ in WORKBOOK_COLUMNS]:
+            raise BillingImportError("CSV does not have the expected billing ledger headers.")
+        records = tuple(_record(row, position) for position, row in enumerate(rows, start=2) if row)
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise BillingImportError("Could not read a UTF-8 billing CSV.") from error
+    if not records:
+        raise BillingImportError("The billing CSV has no data rows.")
+    return Workbook(sha256(source).hexdigest(), "CSV", records)
 
 
 def _status(value: SourceValue) -> BillStatus:
@@ -165,6 +190,21 @@ def _insert_reading(conn: sqlite3.Connection, meter: str, day: date, value: Sour
         "SELECT value_kwh FROM readings WHERE meter_id = ? AND reading_date = ?",
         (meter, iso), (value,), "reading",
     )
+
+
+def _insert_service_data(conn: sqlite3.Connection, path: Path) -> None:
+    data = load_seed(path, fields_by_table=SERVICE_FIELDS)
+    conn.executemany(
+        "INSERT INTO areas (area_id) VALUES (?) ON CONFLICT DO NOTHING", data["areas"],
+    )
+    for outage_id, *details in data["outages"]:
+        _ensure_matching(
+            conn, """INSERT INTO outages (outage_id, area_id, start_date, end_date, summary_code)
+                     VALUES (?, ?, ?, ?, ?) ON CONFLICT(outage_id) DO NOTHING""",
+            (outage_id, *details),
+            "SELECT area_id, start_date, end_date, summary_code FROM outages WHERE outage_id = ?",
+            (outage_id,), tuple(details), "outage",
+        )
 
 
 def _import_row(
@@ -208,6 +248,7 @@ def _import_row(
 
 def import_billing(
     database: Path, path: Path, *, period: str, due: date, previous: date, present: date,
+    csv_input: bool = False, service_data: Path | None = None, reset: bool = False,
 ) -> ImportResult:
     period = parse_period(period)
     if previous >= present or present.strftime("%Y-%m") != period or due < present:
@@ -215,9 +256,11 @@ def import_billing(
             "Use a previous reading date before the present reading date, "
             "a present reading date inside the billing period, and a due date on or after it."
         )
-    workbook = read_workbook(path)
+    workbook = _read_csv(path) if csv_input else read_workbook(path)
     dates = (due.isoformat(), previous.isoformat(), present.isoformat())
-    with write_database(database) as (conn, _):
+    with write_database(database, reset=reset) as (conn, _):
+        if service_data is not None:
+            _insert_service_data(conn, service_data)
         prior = conn.execute(
             """SELECT due_date, previous_reading_date, present_reading_date, row_count
                FROM billing_imports WHERE source_sha256 = ? AND period = ?""",

@@ -1,16 +1,19 @@
 """Task 4 durable memory, consent, privacy and short-history tests."""
 
 from datetime import date
+import json
 from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from service_mate.agent import Agent
 from service_mate.audit import AuditLog
 from service_mate.db import initialize_db, write_database
+from service_mate.intents import Intent, IntentKind
 from service_mate.llm import ModelResult
-from service_mate.memory import MemoryStore
+from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW, MemoryStore
+from ui.backend import CustomerSession, compare_history
 
 
 DAY = date(2026, 11, 20)
@@ -81,12 +84,69 @@ class MemoryStoreTests(unittest.TestCase):
         memory.record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
         memory.record_turn(2, DAY, "outage", ("OUTAGE_ACTIVE",))
         memory.record_turn(3, DAY, "meter_reading", ("READING_SUBMITTED",))
+        self.memory(session="other-session").record_turn(
+            10, DAY, "outage", ("OUTAGE_ACTIVE",),
+        )
+        self.memory("C002", "other-customer").record_turn(
+            11, DAY, "outage", ("OUTAGE_ACTIVE",),
+        )
 
         recency = memory.short_history(limit=2, policy="recency")
         relevance = memory.short_history(limit=2, policy="relevance")
 
         self.assertEqual([row["summary_code"] for row in recency], ["outage", "meter_reading"])
-        self.assertEqual(relevance[0]["summary_code"], "outage")
+        self.assertEqual([row["turn_index"] for row in relevance], [2, 3])
+
+    def test_comparison_rejects_later_duplicate_and_measures_each_window(self):
+        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        memory = self.memory(session=session.session_id)
+        sequence = ("bill_lookup", "outage", "outage", "outage", "bill_lookup", "outage")
+        for turn_index, service in enumerate(sequence, 1):
+            memory.record_turn(turn_index, DAY, service)
+
+        for limit in (4, 5):
+            for window in compare_history(session, limit).values():
+                if limit == 5:
+                    self.assertIn(5, [row["turn_index"] for row in window.entries])
+                self.assertIsNone(window.first_service)
+
+        windows = compare_history(session, FIRST_SERVICE_WINDOW)
+        with patch("service_mate.llm._request", side_effect=[
+            {"prompt_eval_count": 145}, {"prompt_eval_count": 147},
+        ]) as request:
+            for window, expected in zip(windows.values(), (145, 147)):
+                self.assertEqual(window.first_service, "bill_lookup")
+                self.assertEqual(window.input_tokens(session.settings), expected)
+            for call, window in zip(request.call_args_list, windows.values()):
+                _, endpoint, _, payload = call.args
+                self.assertEqual(endpoint, "/api/generate")
+                self.assertEqual(payload["model"], session.settings.model)
+                self.assertTrue(payload["raw"])
+                self.assertEqual(json.loads(payload["prompt"]), window.entries)
+
+    def test_relevance_can_retain_an_early_outage_that_recency_evicts(self):
+        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        memory = self.memory(session=session.session_id)
+        memory.record_turn(1, DAY, "outage")
+        memory.record_turn(2, DAY, "bill_lookup")
+        memory.record_turn(3, DAY, "bill_lookup")
+
+        windows = compare_history(session, 2)
+        self.assertIsNone(windows["recency"].first_service)
+        self.assertEqual(windows["relevance"].first_service, "outage")
+
+    def test_recall_requires_all_turns_before_the_first_retained_service(self):
+        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        memory = self.memory(session=session.session_id)
+        memory.record_turn(1, DAY, "conversation")
+        memory.record_turn(3, DAY, "bill_lookup")
+
+        for window in compare_history(session, 3).values():
+            self.assertIsNone(window.first_service)
+
+        memory.record_turn(2, DAY, "conversation")
+        for window in compare_history(session, 3).values():
+            self.assertEqual(window.first_service, "bill_lookup")
 
 
 class MemoryAgentTests(unittest.TestCase):
@@ -110,6 +170,20 @@ class MemoryAgentTests(unittest.TestCase):
             AuditLog(io.StringIO(), "memory-agent-test"),
             session_id="memory-agent-session",
         )
+
+    def test_live_first_service_uses_the_retained_recency_window(self):
+        agent = self.agent()
+        bill = Intent(IntentKind.BILL)
+        outage = Intent(IntentKind.OUTAGE, area="NORTH")
+        agent.turn("Show my bill.", plan=(bill,))
+        for _ in range(FIRST_SERVICE_WINDOW - 2):
+            agent.turn("Check North for an outage.", plan=(outage,))
+        agent.turn("Show my bill again.", plan=(bill,))
+
+        recalled = agent.turn(FIRST_SERVICE_QUESTION)
+        self.assertEqual(recalled.outcomes, ("MEMORY_RECALL",))
+        self.assertIn("bill lookup", recalled.text)
+        self.assertEqual(agent.turn(FIRST_SERVICE_QUESTION).outcomes, ("MEMORY_UNKNOWN",))
 
     def test_agent_memory_recall_and_delete(self):
         agent = self.agent()

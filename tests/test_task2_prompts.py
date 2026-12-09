@@ -17,7 +17,7 @@ class Task2PromptTests(unittest.TestCase):
         v1 = OllamaInterpreter(ModelSettings(prompt="v1", few_shot=False))
         v2 = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=False))
         self.assertNotEqual(v1.prompt_hash, v2.prompt_hash)
-        self.assertIn("exactly one JSON object", v2.system.lower())
+        self.assertIn("exactly one json object", v2.system.lower())
 
     def test_few_shot_changes_prompt_hash(self):
         plain = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=False))

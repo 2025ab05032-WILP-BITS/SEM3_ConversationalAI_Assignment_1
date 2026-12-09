@@ -1,10 +1,22 @@
-"""Customer-scoped short-term history and approved long-term memory."""
+"""Session-scoped short-term history and approved customer preferences."""
 
 from datetime import date
 import sqlite3
 
 
 PREFERENCE_KEYS = frozenset({"preferred_area", "reply_style"})
+FIRST_SERVICE_QUESTION = "What was the first service I asked about in this session?"
+FIRST_SERVICE_WINDOW = 6
+
+
+def recall_first_service(entries: list[dict]) -> str | None:
+    """Return the first service only when retained turns establish it."""
+    for expected, entry in enumerate(sorted(entries, key=lambda row: row["turn_index"]), 1):
+        if entry["turn_index"] != expected:
+            return None
+        if entry["summary_code"] != "conversation":
+            return entry["summary_code"]
+    return None
 
 
 class MemoryStore:
@@ -24,11 +36,13 @@ class MemoryStore:
         )
         self.connection.commit()
 
-    def first_service(self) -> str | None:
+    def first_service(self, *, current_session: bool = False) -> str | None:
+        if current_session:
+            return recall_first_service(self.short_history(limit=FIRST_SERVICE_WINDOW))
         row = self.connection.execute(
             """SELECT summary_code FROM conversation_turns
-               WHERE customer_id = ?
-               ORDER BY session_date, turn_index LIMIT 1""",
+               WHERE customer_id = ? AND summary_code != 'conversation'
+               ORDER BY session_date, conversation_turn_id LIMIT 1""",
             (self.customer_id,),
         ).fetchone()
         return row["summary_code"] if row is not None else None
@@ -36,32 +50,27 @@ class MemoryStore:
     def last_service(self) -> str | None:
         row = self.connection.execute(
             """SELECT summary_code FROM conversation_turns
-               WHERE customer_id = ?
-               ORDER BY session_date DESC, turn_index DESC LIMIT 1""",
+               WHERE customer_id = ? AND summary_code != 'conversation'
+               ORDER BY session_date DESC, conversation_turn_id DESC LIMIT 1""",
             (self.customer_id,),
         ).fetchone()
         return row["summary_code"] if row is not None else None
 
-    def short_history(self, limit: int = 8, policy: str = "recency"):
+    def short_history(self, limit: int = FIRST_SERVICE_WINDOW, policy: str = "recency") -> list[dict]:
         if policy not in {"recency", "relevance"}:
             raise ValueError("Memory policy must be recency or relevance.")
-        if policy == "relevance":
-            rows = self.connection.execute(
-                """SELECT turn_index, session_date, summary_code, outcomes
-                   FROM conversation_turns WHERE customer_id = ?
-                   ORDER BY CASE WHEN outcomes LIKE '%OUTAGE%' OR summary_code LIKE '%outage%' THEN 0 ELSE 1 END,
-                            session_date DESC, turn_index DESC LIMIT ?""",
-                (self.customer_id, limit),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        else:
-            rows = self.connection.execute(
-                """SELECT turn_index, session_date, summary_code, outcomes
-                   FROM conversation_turns WHERE customer_id = ?
-                   ORDER BY session_date DESC, turn_index DESC LIMIT ?""",
-                (self.customer_id, limit),
-            ).fetchall()
-            return [dict(row) for row in reversed(rows)]
+        if limit < 0:
+            raise ValueError("Memory limit must be nonnegative.")
+
+        rows = self.connection.execute(
+            """SELECT turn_index, session_date, summary_code, outcomes
+               FROM conversation_turns WHERE customer_id = ? AND session_id = ?
+               ORDER BY CASE WHEN ? = 'relevance'
+                   AND (outcomes LIKE '%OUTAGE%' OR summary_code LIKE '%outage%') THEN 0 ELSE 1 END,
+                   turn_index DESC LIMIT ?""",
+            (self.customer_id, self.session_id, policy, limit),
+        ).fetchall()
+        return [dict(row) for row in (reversed(rows) if policy == "recency" else rows)]
 
     def get_preference(self, key: str) -> str | None:
         if key not in PREFERENCE_KEYS:

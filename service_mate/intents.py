@@ -90,7 +90,8 @@ def _dependency(item: dict, earlier: list[Intent], kind: IntentKind) -> Dependen
     if "when" not in item:
         return None
     when = item["when"]
-    if kind is not IntentKind.BILL or not isinstance(when, dict) or set(when) != {"after", "condition"}:
+    if (kind not in {IntentKind.BILL, IntentKind.READING}
+            or not isinstance(when, dict) or set(when) != {"after", "condition"}):
         raise PlanError("INVALID_CONDITION")
     after = when["after"]
     if type(after) is not int or not 0 <= after < len(earlier):
@@ -127,8 +128,10 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
     has_condition = CONDITIONAL.search(text)
     if dependencies and not has_condition:
         raise PlanError("UNGROUNDED_CONDITION")
-    if has_condition and bill_words and outage_words:
-        if not bills or not outages or any(entry.when is None for entry in bills):
+    if has_condition and outage_words and (bill_words or READING_WORDS.search(text)):
+        requested = (bills if bill_words else []) + (readings if READING_WORDS.search(text) else [])
+        if (not outages or (bill_words and not bills) or (READING_WORDS.search(text) and not readings)
+                or any(entry.when is None for entry in requested)):
             raise PlanError("MISSING_CONDITION")
         clear = bool(CLEAR_CLAUSE.search(text))
         active = bool(ACTIVE_CLAUSE.search(text))

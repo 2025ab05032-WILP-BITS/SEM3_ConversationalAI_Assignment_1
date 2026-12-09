@@ -1,10 +1,14 @@
 # ServiceMate Test Plan
 
-The application billing database is loaded from the 15 mock accounts in `Sample_billing_data.ods`. Workbook checks cover all 30 columns, recorded payment statuses, two dated readings per meter, repeat imports, and scoped bill lookup. Billing period and operational dates are supplied at import.
+## Manual tests and demos
 
-The scenarios below use the independent fixed regression fixture. It models datasets the workbook does not supply, such as outage history and multiple billing periods for the same customer.
+Use the [team setup](../COMPLETE_GUIDE.md#create-the-team-working-database) to import the 45-account CSV and the service areas and outages into `runtime/billing-45.sqlite`. Use imported account and meter IDs for all manual runs. The November 2026 snapshot covers one billing period.
 
-Use only fictional records. Start from the fixed seed for each case unless it calls for a returning session or restart. The default customer is C001, the default demo date is 2026-11-20, and failures are disabled unless specified. Compare both replies and SQLite state.
+## Existing automated regression cases
+
+The cases below use `data/seed.json` to preserve their exact expected results. Keep this fixture for those automated cases. Do not copy or recreate its rows for manual runs, demos, or new data.
+
+The default customer in these existing cases is C001, the default demo date is 2026-11-20, and failures are disabled unless specified.
 
 Phase 1 verifies bill and outage outcomes (B01–B05 and O01–O05) at the tool level. Tests also check seed repeatability, ownership, read-only access, and date boundaries. Phase 2 covers read-only conversation, conditional dispatch, audit and model-output recovery. The write, reliability and memory cases are for later phases.
 

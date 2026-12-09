@@ -1,0 +1,12 @@
+{
+  "areas": [
+    {"area_id": "NORTH"},
+    {"area_id": "EAST"},
+    {"area_id": "WEST"},
+    {"area_id": "SOUTH"}
+  ],
+  "outages": [
+    {"outage_id": "O101", "area_id": "NORTH", "start_date": "2026-11-18", "end_date": "2026-11-24", "summary_code": "PLANNED_MAINTENANCE"},
+    {"outage_id": "O201", "area_id": "EAST", "start_date": "2026-11-17", "end_date": "2026-11-19", "summary_code": "EQUIPMENT_FAULT"}
+  ]
+}

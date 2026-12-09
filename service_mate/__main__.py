@@ -18,13 +18,20 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ServiceMate V34 electricity customer service.")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    init = commands.add_parser("init", help="Create the database and load synthetic seed data.")
+    init = commands.add_parser("init", help="Load the legacy regression fixture.")
     init.add_argument("--db", type=Path, required=True)
     init.add_argument("--seed", type=Path, default=DEFAULT_SEED)
 
-    billing = commands.add_parser("import-billing", help="Load the billing ledger from an ODS file.")
+    billing = commands.add_parser("import-billing", help="Load billing data from a CSV or ODS file.")
     billing.add_argument("--db", required=True, type=Path)
-    billing.add_argument("--ods", required=True, type=Path)
+    source = billing.add_mutually_exclusive_group(required=True)
+    source.add_argument("--csv", type=Path, help="UTF-8 billing CSV.")
+    source.add_argument("--ods", type=Path, help="Billing ODS workbook.")
+    billing.add_argument("--service-data", type=Path, help="JSON file containing areas and outages.")
+    billing.add_argument(
+        "--reset", action="store_true",
+        help="Clear all data in the specified database and reload from the supplied files.",
+    )
     billing.add_argument("--period", required=True, help="Billing period in YYYY-MM format.")
     billing.add_argument("--due-date", required=True)
     billing.add_argument("--previous-reading-date", required=True)
@@ -57,13 +64,18 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "import-billing":
             result = import_billing(
-                args.db, args.ods, period=args.period,
+                args.db, args.csv or args.ods, period=args.period,
                 due=parse_date(args.due_date),
                 previous=parse_date(args.previous_reading_date),
                 present=parse_date(args.present_reading_date),
+                csv_input=args.csv is not None,
+                service_data=args.service_data,
+                reset=args.reset,
             )
             if result.already_loaded:
-                print(f"This workbook and period are already loaded ({result.rows} billing records).")
+                print(f"This billing source and period are already loaded ({result.rows} billing records).")
+            elif args.reset:
+                print(f"Database reloaded. Imported {result.rows} billing records.")
             else:
                 print(f"Imported {result.rows} billing records.")
             return 0

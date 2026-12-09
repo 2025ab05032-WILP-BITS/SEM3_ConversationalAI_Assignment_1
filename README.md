@@ -1,36 +1,46 @@
-## ServiceMate V34 billing data
+# ServiceMate V34
 
-Use Python 3.11 or later. Billing import and fixture tests use Python's standard library. Run the commands from the repository root.
+Use Python 3.11 or later and run commands from the repository root.
 
-| File | Contents |
-|---|---|
-| `data/Sample_billing_data.ods` | Original 15 mock billing records across 30 columns. |
-| `data/Sample_billing_data_45.csv` | The same 15 records plus 30 synthetic accounts with unique account and meter IDs. |
-| `data/seed.json` | Fixed test fixture with three customers, three meters, three bills, three readings, and two outages. |
-| `data/test_plan.md` | Planned scenarios and expected outcomes for team testing. |
+## Team dataset and setup
 
-### Load billing data into SQLite
+Use `data/Sample_billing_data_45.csv` for customers, meters, bills, and historical meter readings. Use `data/service_areas_outages.json` for the four named demonstration areas and the two sample outages. The CSV's meter-reader codes supply the billing accounts' area codes.
+
+**Do not use, copy, or recreate `data/seed.json` for team walkthroughs, demos, or new data.** Existing automated regression tests use it as a fixture.
 
 ```powershell
-python -m service_mate import-billing --db runtime/billing-15.sqlite --ods data/Sample_billing_data.ods --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
-python -m service_mate bill --db runtime/billing-15.sqlite --customer 2453076000 --date 2026-11-30 --json
+python -m service_mate import-billing --db runtime/billing-45.sqlite --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
 ```
 
-The dates are demo assumptions. The importer preserves all 30 columns in `billing_ledger`, stores two dated readings per meter, and skips duplicate imports of the same workbook and period.
+Start with a fresh database for the team dataset. The import creates the SQLite file and loads 45 accounts, 45 meters, 45 bills, 90 meter readings, and two outages. Repeating the command with the same inputs skips the billing import. The dates specify the demonstration snapshot. Use the resulting database for all manual components.
 
-For all 45 records, open the CSV as UTF-8 with comma delimiters and leave monetary columns numeric. Set `RR No`, `Account ID`, `Sub Dvn`, `MR Code`, and `GJS Reg Date` to text. Save it as `data/Sample_billing_data_45.ods`, then use that file with `--ods` and a fresh database such as `runtime/billing-45.sqlite`. The importer accepts ODS.
-
-### Run the team fixture and import tests
-
-Use the fixed fixture for repeatable outage, account-boundary, and multi-turn tests. The billing workbook supplies account and billing data.
+Add `--reset` to the import command to clear the target database and reload the original demo data. A failed reload preserves the previous SQLite data.
 
 ```powershell
-python -m service_mate init --db runtime/fixture.sqlite
-python -m service_mate outage --db runtime/fixture.sqlite --area North --date 2026-11-20 --json
-python -m unittest discover -s tests -p test_billing_import.py
+python -m service_mate bill --db runtime/billing-45.sqlite --customer 2453076000 --date 2026-11-20 --json
+python -m service_mate outage --db runtime/billing-45.sqlite --area North --date 2026-11-20 --json
 ```
 
-Chnages committed ..
+See the [complete local guide](COMPLETE_GUIDE.md) for chat, test commands, and evidence collection.
+
+## Streamlit demo app
+
+From the repository root, install the optional UI dependency and launch the app.
+
+```powershell
+python -m pip install -r requirements-ui.txt
+python -m streamlit run app.py
+```
+
+Open `http://127.0.0.1:8501` if it does not open automatically. The app imports the synthetic November 2026 snapshot into `runtime/streamlit/billing.sqlite` on first launch. Scenario runs create separate databases under `runtime/streamlit/scenarios`. The existing CLI uses its own database and log paths.
+
+For free-text interpretation, start Ollama and install `llama3.2:3b` with `ollama pull llama3.2:3b` if needed. Pick another installed model on **Demo & Evidence**, or set `SERVICEMATE_UI_MODEL` before launching. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory. Guided bill, outage, reading, receipt, and memory controls work with the database when Ollama is offline.
+
+- **Chat** supports guided and free-text requests and reviews meter readings before approval.
+- **My Service** shows the active account’s preferences, receipts, and service history.
+- **Demo & Evidence** starts dated sessions and runs reproducible backend checks. For the three required evidence scenes, use **Retry and save one reading**, **Reading confirmation after restart**, and **Memory across three dated sessions**. Download the generated JSONL for the report.
+
+Use **Start a demo session** with **Keep current database** to revisit the same account on a different date. A browser refresh clears the visible transcript. Saved preferences, receipts, pending reading operations, and tool circuit state live in SQLite. Readings are demo data, and the account picker represents a synthetic identity switch for local presentation.
 
 ## Team implementation workflow
 
@@ -40,12 +50,12 @@ Use the existing modules and fixed scenarios rather than starting a second appli
 
 ```bash
 python3 -m unittest discover -s tests -p 'test*.py'
-python3 -m service_mate init --db runtime/fixture.sqlite
-python3 -m service_mate bill --db runtime/fixture.sqlite --customer C001 --date 2026-11-20 --json
-python3 -m service_mate outage --db runtime/fixture.sqlite --area North --date 2026-11-20 --json
+python -m service_mate import-billing --db runtime/billing-45.sqlite --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
+python -m service_mate bill --db runtime/billing-45.sqlite --customer 2453076000 --date 2026-11-20 --json
+python -m service_mate outage --db runtime/billing-45.sqlite --area North --date 2026-11-20 --json
 ```
 
-The baseline should retain the existing behavior and pass all current tests before feature work begins.
+Record the automated test results separately from the manual CSV-based checks.
 
 ### 2. Build the first vertical slice
 

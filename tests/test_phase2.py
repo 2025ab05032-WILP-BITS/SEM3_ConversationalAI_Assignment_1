@@ -143,7 +143,7 @@ class AgentTests(unittest.TestCase):
     def test_reading_request_requires_confirmation_and_commits_once(self):
         reading = {"kind": "reading_submit", "args": {"reading_kwh": 1235}}
         agent = self.agent(plan(reading), plan(reading))
-        proposed = agent.turn("Submit reading 1235.")
+        proposed = agent.turn("Please submit reading 1235.")
         self.assertEqual(proposed.outcomes, ("READING_CONFIRMATION_REQUIRED",))
         self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 3)
 
@@ -154,7 +154,7 @@ class AgentTests(unittest.TestCase):
             "SELECT COUNT(*) FROM service_episodes WHERE kind = 'METER_READING'"
         ).fetchone()[0], 1)
 
-        duplicate = agent.turn("Submit reading 1235.")
+        duplicate = agent.turn("Please submit reading 1235.")
         self.assertEqual(duplicate.outcomes, ("READING_CONFLICT",))
 
     def test_terminal_model_menu_selects_the_model_for_chat_and_audit(self):

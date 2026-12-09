@@ -1,0 +1,262 @@
+"""Bridge Streamlit controls to the ServiceMate agent and audit trail."""
+
+from dataclasses import dataclass, field
+from datetime import date
+import json
+import os
+from pathlib import Path
+import sqlite3
+from typing import Callable
+from uuid import uuid4
+
+from service_mate.agent import Agent, PendingPlan, Reply
+from service_mate.audit import AuditLog, open_log
+from service_mate.billing_import import import_billing
+from service_mate.db import open_db, write_database
+from service_mate.intents import Intent
+from service_mate.llm import DEFAULT_URL, ModelSettings, OllamaInterpreter, measure_prompt_tokens
+from service_mate.memory import MemoryStore, recall_first_service
+from service_mate.reliability import FailureSimulator
+from service_mate.tools import ReadingReceipt
+
+
+ROOT = Path(__file__).resolve().parent.parent
+PRESENT_DATE = date(2026, 11, 20)
+DEMO_DATE = date(2026, 11, 21)
+DEMO_ACCOUNT = "2453076000"
+DEFAULT_UI_MODEL = "llama3.2:3b"
+
+
+def runtime_root() -> Path:
+    return Path(os.environ.get("SERVICEMATE_UI_RUNTIME", ROOT / "runtime" / "streamlit")).resolve()
+
+
+def import_snapshot(database: Path) -> None:
+    import_billing(
+        database, ROOT / "data" / "Sample_billing_data_45.csv", csv_input=True,
+        service_data=ROOT / "data" / "service_areas_outages.json",
+        period="2026-11", due=date(2026, 11, 25),
+        previous=date(2026, 10, 20), present=PRESENT_DATE,
+    )
+
+
+def demo_accounts(database: Path) -> list[str]:
+    with open_db(database) as connection:
+        return [row["customer_id"] for row in connection.execute(
+            "SELECT customer_id FROM customers ORDER BY customer_id"
+        )]
+
+
+@dataclass(frozen=True)
+class AccountView:
+    meter_id: str
+    reading: dict | None
+    preference_proposal: dict | None
+    preferences: dict[str, str]
+    receipts: list[dict]
+    history: list[dict]
+
+    @property
+    def approval_target(self) -> str | None:
+        if self.reading is not None:
+            return self.reading["operation_id"]
+        if self.preference_proposal is not None:
+            return f"preference:{self.preference_proposal['pending_id']}"
+        return None
+
+
+def _latest_approval(connection: sqlite3.Connection, customer: str) -> tuple[dict | None, dict | None]:
+    reading = connection.execute(
+        """SELECT operation_id, meter_id, reading_date, value_kwh, state FROM reading_operations
+           WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
+           ORDER BY created_turn DESC, rowid DESC LIMIT 1""", (customer,),
+    ).fetchone()
+    preference = connection.execute(
+        """SELECT pending_id, key, value FROM pending_preferences
+           WHERE customer_id = ? ORDER BY pending_id DESC LIMIT 1""", (customer,),
+    ).fetchone()
+    return (dict(reading) if reading else None, dict(preference) if preference else None)
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    text: str
+    reply: Reply
+    model_tokens: tuple[tuple[int | None, int | None], ...] | None = None
+
+
+class TurnAudit(AuditLog):
+    def __init__(self, stream, session_id, callback):
+        super().__init__(stream, session_id)
+        self.callback = callback
+        self.model_tokens: list[tuple[int | None, int | None]] = []
+
+    def emit(self, event, *, turn_index=None, **fields):
+        super().emit(event, turn_index=turn_index, **fields)
+        if event == "model_end":
+            self.model_tokens.append((fields["input_tokens"], fields["output_tokens"]))
+        if self.callback is not None:
+            self.callback(event, fields)
+
+
+@dataclass
+class CustomerSession:
+    database: Path
+    log_dir: Path
+    account: str
+    day: date = DEMO_DATE
+    settings: ModelSettings = field(default_factory=lambda: ModelSettings(
+        model=os.environ.get("SERVICEMATE_UI_MODEL", DEFAULT_UI_MODEL),
+        base_url=os.environ.get("SERVICEMATE_OLLAMA_URL", DEFAULT_URL),
+        prompt="v3",
+    ))
+    mode: str = "react"
+    failure_rate: float = 0.0
+    failure_seed: int = 34
+    scripts: tuple[str, ...] = ()
+    session_id: str = field(default_factory=lambda: uuid4().hex, init=False)
+    transcript: list[ChatTurn] = field(default_factory=list, init=False)
+    _pending: PendingPlan | None = field(default=None, init=False)
+    _awaiting_value: bool = field(default=False, init=False)
+    _turn_index: int = field(default=0, init=False)
+    _event_index: int = field(default=0, init=False)
+    _receipt_id: str | None = field(default=None, init=False)
+    _failures: FailureSimulator = field(init=False)
+
+    def __post_init__(self):
+        self._failures = FailureSimulator(self.failure_rate, self.failure_seed, self.scripts)
+
+    @property
+    def log(self) -> Path:
+        return self.log_dir / f"{self.session_id}.jsonl"
+
+    def account_view(self) -> AccountView:
+        with open_db(self.database) as connection:
+            reading, proposal = _latest_approval(connection, self.account)
+            preferences = dict(connection.execute(
+                "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
+                (self.account,),
+            ).fetchall())
+            meter = connection.execute(
+                "SELECT meter_id FROM meters WHERE customer_id = ?", (self.account,),
+            ).fetchone()["meter_id"]
+            receipts = connection.execute(
+                """SELECT operation_id, meter_id, reading_date, value_kwh FROM reading_operations
+                   WHERE customer_id = ? AND state = 'COMMITTED' ORDER BY reading_date DESC LIMIT 15""",
+                (self.account,),
+            )
+            history = connection.execute(
+                """SELECT session_date, summary_code FROM conversation_turns
+                   WHERE customer_id = ? AND summary_code IN ('bill_lookup', 'outage', 'meter_reading')
+                   ORDER BY session_date DESC, conversation_turn_id DESC LIMIT 15""",
+                (self.account,),
+            )
+            return AccountView(meter, reading, proposal, preferences, list(map(dict, receipts)),
+                               list(map(dict, history)))
+
+    def turn(
+        self, text: str, plan: tuple[Intent, ...] | None = None, *,
+        approval: str | None = None,
+        on_event: Callable[[str, dict], None] | None = None,
+    ) -> Reply:
+        with write_database(self.database) as (connection, _), open_log(self.log) as stream:
+            connection.commit()
+            audit = TurnAudit(stream, self.session_id, on_event)
+            audit.event_index = self._event_index
+            model = OllamaInterpreter(self.settings)
+            if self._event_index == 0:
+                audit.emit("session_started", source="streamlit", session_date=self.day.isoformat(),
+                           mode=self.mode, model=self.settings.model, prompt=self.settings.prompt,
+                           prompt_sha256=model.prompt_hash, temperature=self.settings.temperature,
+                           seed=self.settings.seed, few_shot=self.settings.few_shot,
+                           failure_rate=self.failure_rate, failure_seed=self.failure_seed,
+                           failure_scripts=self.scripts)
+
+            agent = Agent(connection, self.account, self.day, model, audit, mode=self.mode,
+                          session_id=self.session_id, failures=self._failures, revisit_existing_readings=True)
+            agent.turn_index = self._turn_index
+            agent.pending = self._pending
+            agent.awaiting_reading_value = self._awaiting_value
+
+            effective_text = text
+            reading, proposal = _latest_approval(connection, self.account)
+            agent.pending_reading_operation = reading["operation_id"] if reading else None
+            target = reading["operation_id"] if reading else (
+                f"preference:{proposal['pending_id']}" if proposal else None)
+            is_decision = text.strip().casefold().rstrip(".! ") in {"yes", "no", "continue", "/cancel"}
+            if is_decision and (approval is not None or target is not None) and approval != target:
+                reply = Reply("The pending request changed. Review the current details before continuing.",
+                              ("APPROVAL_CHANGED",))
+                audit.emit("decision", code="APPROVAL_CHANGED")
+                self._event_index = audit.event_index
+            else:
+                if not target and text.strip().casefold() == "yes" and self._receipt_id:
+                    effective_text = f"find receipt {self._receipt_id}"
+                try:
+                    reply = agent.turn(effective_text, plan=plan)
+                finally:
+                    self._pending = agent.pending
+                    self._awaiting_value = agent.awaiting_reading_value
+                    self._turn_index = agent.turn_index
+                    self._event_index = audit.event_index
+
+        for step in reply.steps:
+            if isinstance(step.data, ReadingReceipt):
+                self._receipt_id = step.data.operation_id
+        if "MEMORY_DELETED" in reply.outcomes:
+            self.transcript.clear()
+            text = "Forget saved preference"
+        self.transcript.append(ChatTurn(text, reply, tuple(audit.model_tokens)))
+        return reply
+
+
+def load_rows(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8-sig") as stream:
+        rows = []
+        for line in stream:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return rows
+
+
+def circuit_rows(database: Path) -> list[dict]:
+    with open_db(database) as connection:
+        return [dict(row) for row in connection.execute(
+            "SELECT tool_name, state, consecutive_failures, opened_at FROM tool_circuits ORDER BY tool_name"
+        )]
+
+
+def reading_counts(database: Path) -> tuple[int, int]:
+    with open_db(database) as connection:
+        readings = connection.execute("SELECT count(*) FROM readings WHERE operation_id IS NOT NULL").fetchone()[0]
+        episodes = connection.execute("SELECT count(*) FROM service_episodes").fetchone()[0]
+        return readings, episodes
+
+
+@dataclass(frozen=True)
+class HistoryWindow:
+    entries: list[dict]
+    first_service: str | None
+
+    def input_tokens(self, settings: ModelSettings) -> int:
+        if not self.entries:
+            return 0
+        payload = json.dumps(self.entries, ensure_ascii=False, separators=(",", ":"))
+        return measure_prompt_tokens(settings, payload)
+
+
+def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWindow]:
+    with open_db(session.database) as connection:
+        connection.execute("BEGIN")
+        memory = MemoryStore(connection, session.account, session.session_id)
+        windows = {}
+        for policy in ("recency", "relevance"):
+            entries = memory.short_history(limit, policy)
+            windows[policy] = HistoryWindow(entries, recall_first_service(entries))
+        return windows

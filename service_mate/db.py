@@ -10,7 +10,7 @@ from .contracts import BillStatus, normalize_code, parse_date, parse_period
 
 
 DEFAULT_SEED = Path(__file__).resolve().parent.parent / "data" / "seed.json"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 BUSY_TIMEOUT_MS = 3000
 
 SCHEMA = (
@@ -91,13 +91,15 @@ def _seed_value(field: str, value: object) -> str | int:
     return normalize_code(value)
 
 
-def load_seed(path: Path) -> dict[str, list[tuple[str | int, ...]]]:
+def load_seed(
+    path: Path, *, fields_by_table: dict[str, tuple[str, ...]] = SEED_FIELDS,
+) -> dict[str, list[tuple[str | int, ...]]]:
     with path.open(encoding="utf-8") as source:
         data = json.load(source)
-    if not isinstance(data, dict) or set(data) != set(SEED_FIELDS):
-        raise SeedError("Expected seed tables: " + ", ".join(SEED_FIELDS))
+    if not isinstance(data, dict) or set(data) != set(fields_by_table):
+        raise SeedError("Expected seed tables: " + ", ".join(fields_by_table))
     validated = {}
-    for table, fields in SEED_FIELDS.items():
+    for table, fields in fields_by_table.items():
         if not isinstance(data[table], list):
             raise SeedError(f"Seed table {table} must be a list.")
         rows = []
@@ -138,8 +140,6 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
                SELECT bill_id, customer_id, period, amount_paise, status, due_date FROM bills_v1"""
         )
         connection.execute("DROP TABLE bills_v1")
-    elif version == 2:
-        pass
     elif version == 0:
         existing = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1"
@@ -148,11 +148,12 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
             raise DatabaseError("Choose an empty file or a ServiceMate database.")
         for statement in SCHEMA:
             connection.execute(statement)
-    else:
+    elif version != 2:
         raise DatabaseError(f"Unsupported database schema version {version}.")
 
-    for statement in BILLING_SCHEMA:
-        connection.execute(statement)
+    if version < 2:
+        for statement in BILLING_SCHEMA:
+            connection.execute(statement)
 
     runtime_tables = (
         """
@@ -225,13 +226,33 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
     return version == 0
 
 
+def _clear_database(connection: sqlite3.Connection) -> None:
+    # Delete dependent records before the rows they reference.
+    delete_order = (
+        "conversation_turns", "customer_preferences", "pending_preferences",
+        "service_episodes", "reading_operations", "tool_circuits", "billing_ledger",
+        "billing_imports", "readings", "bills", "meters", "customers", "outages", "areas",
+    )
+    tables = {
+        row["name"] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*'"
+        )
+    }
+    if tables != set(delete_order):
+        raise DatabaseError("Reset requires a standard ServiceMate database schema.")
+    for table in delete_order:
+        connection.execute(f"DELETE FROM {table}")
+
+
 @contextmanager
-def write_database(path: Path):
+def write_database(path: Path, *, reset: bool = False):
     """Create or upgrade the schema and do all requested writes in one transaction."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with _connection(path, read_only=False) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         created = _prepare_schema(connection)
+        if reset and not created:
+            _clear_database(connection)
         yield connection, created
 
 
