@@ -1,0 +1,154 @@
+{
+  "model=qwen3:4b|prompt=v1|few_shot=False|temperature=0|seed=34": {
+    "cases": 16,
+    "valid_json_shape": 2,
+    "valid_json_shape_pct": 12.5,
+    "exact_plan": 2,
+    "exact_plan_pct": 12.5,
+    "repair_count": 0,
+    "mean_latency_ms": 29561.936,
+    "input_tokens": 300,
+    "output_tokens": 57,
+    "by_category": {
+      "malformed_recovery": {
+        "cases": 2,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "missing_detail": {
+        "cases": 3,
+        "exact": 1,
+        "exact_pct": 33.33
+      },
+      "multi_request": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "normal": {
+        "cases": 5,
+        "exact": 1,
+        "exact_pct": 20.0
+      },
+      "out_of_scope": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      }
+    }
+  },
+  "model=qwen3:4b|prompt=v1|few_shot=True|temperature=0|seed=34": {
+    "cases": 16,
+    "valid_json_shape": 4,
+    "valid_json_shape_pct": 25.0,
+    "exact_plan": 4,
+    "exact_plan_pct": 25.0,
+    "repair_count": 2,
+    "mean_latency_ms": 25974.339,
+    "input_tokens": 2111,
+    "output_tokens": 159,
+    "by_category": {
+      "malformed_recovery": {
+        "cases": 2,
+        "exact": 2,
+        "exact_pct": 100.0
+      },
+      "missing_detail": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "multi_request": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "normal": {
+        "cases": 5,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "out_of_scope": {
+        "cases": 3,
+        "exact": 2,
+        "exact_pct": 66.67
+      }
+    }
+  },
+  "model=qwen3:4b|prompt=v2|few_shot=False|temperature=0|seed=34": {
+    "cases": 16,
+    "valid_json_shape": 6,
+    "valid_json_shape_pct": 37.5,
+    "exact_plan": 6,
+    "exact_plan_pct": 37.5,
+    "repair_count": 2,
+    "mean_latency_ms": 26545.618,
+    "input_tokens": 2380,
+    "output_tokens": 176,
+    "by_category": {
+      "malformed_recovery": {
+        "cases": 2,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "missing_detail": {
+        "cases": 3,
+        "exact": 3,
+        "exact_pct": 100.0
+      },
+      "multi_request": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "normal": {
+        "cases": 5,
+        "exact": 1,
+        "exact_pct": 20.0
+      },
+      "out_of_scope": {
+        "cases": 3,
+        "exact": 2,
+        "exact_pct": 66.67
+      }
+    }
+  },
+  "model=qwen3:4b|prompt=v2|few_shot=True|temperature=0|seed=34": {
+    "cases": 16,
+    "valid_json_shape": 6,
+    "valid_json_shape_pct": 37.5,
+    "exact_plan": 6,
+    "exact_plan_pct": 37.5,
+    "repair_count": 0,
+    "mean_latency_ms": 26258.736,
+    "input_tokens": 3975,
+    "output_tokens": 204,
+    "by_category": {
+      "malformed_recovery": {
+        "cases": 2,
+        "exact": 2,
+        "exact_pct": 100.0
+      },
+      "missing_detail": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "multi_request": {
+        "cases": 3,
+        "exact": 0,
+        "exact_pct": 0.0
+      },
+      "normal": {
+        "cases": 5,
+        "exact": 2,
+        "exact_pct": 40.0
+      },
+      "out_of_scope": {
+        "cases": 3,
+        "exact": 2,
+        "exact_pct": 66.67
+      }
+    }
+  }
+}
