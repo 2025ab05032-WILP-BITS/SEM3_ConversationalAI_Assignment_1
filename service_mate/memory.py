@@ -25,6 +25,7 @@ class MemoryStore:
         self.connection = connection
         self.customer_id = customer_id
         self.session_id = session_id
+        self.pending_preference: dict | None = None
 
     def record_turn(self, turn_index: int, session_date: date, summary: str,
                     outcomes: tuple[str, ...] = ()) -> None:
@@ -77,50 +78,28 @@ class MemoryStore:
     def propose_preference(self, key: str, value: str, session_date: date) -> str:
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
-        self.connection.execute(
-            """INSERT INTO pending_preferences
-               (customer_id, key, value, proposed_date)
-               VALUES (?, ?, ?, ?)""",
-            (self.customer_id, key, value, session_date.isoformat()),
-        )
-        self.connection.commit()
+        self.pending_preference = {
+            "key": key, "value": value, "proposed_date": session_date.isoformat(),
+        }
         return value
 
     def approve_pending(self, key: str | None = None) -> str | None:
-        if key is None:
-            row = self.connection.execute(
-                """SELECT key, value, proposed_date FROM pending_preferences
-                   WHERE customer_id = ? ORDER BY rowid DESC LIMIT 1""",
-                (self.customer_id,),
-            ).fetchone()
-        else:
-            row = self.connection.execute(
-                """SELECT key, value, proposed_date FROM pending_preferences
-                   WHERE customer_id = ? AND key = ? ORDER BY rowid DESC LIMIT 1""",
-                (self.customer_id, key),
-            ).fetchone()
-        if row is None:
+        pending = self.pending_preference
+        if pending is None or (key is not None and key != pending["key"]):
             return None
+        self.pending_preference = None
         self.connection.execute(
             """INSERT INTO customer_preferences (customer_id, key, value, consented, updated_date)
                VALUES (?, ?, ?, 1, ?)
                ON CONFLICT(customer_id, key) DO UPDATE SET
                value = excluded.value, consented = 1, updated_date = excluded.updated_date""",
-            (self.customer_id, row["key"], row["value"], row["proposed_date"]),
-        )
-        self.connection.execute(
-            "DELETE FROM pending_preferences WHERE customer_id = ? AND key = ?",
-            (self.customer_id, row["key"]),
+            (self.customer_id, pending["key"], pending["value"], pending["proposed_date"]),
         )
         self.connection.commit()
-        return row["value"]
+        return pending["value"]
 
     def decline_pending(self) -> None:
-        self.connection.execute(
-            "DELETE FROM pending_preferences WHERE customer_id = ?",
-            (self.customer_id,),
-        )
-        self.connection.commit()
+        self.pending_preference = None
 
     def forget_all(self) -> None:
         self.connection.execute(
@@ -132,6 +111,7 @@ class MemoryStore:
             (self.customer_id,),
         )
         self.connection.commit()
+        self.pending_preference = None
 
     def forget_preference(self, key: str) -> None:
         if key not in PREFERENCE_KEYS:
@@ -145,6 +125,8 @@ class MemoryStore:
             (self.customer_id, key),
         )
         self.connection.commit()
+        if self.pending_preference and self.pending_preference["key"] == key:
+            self.pending_preference = None
 
     def summary(self) -> str:
         rows = self.connection.execute(
