@@ -1,19 +1,21 @@
 """Task 4 durable memory, consent, privacy and short-history tests."""
 
+from contextlib import contextmanager
 from datetime import date
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from service_mate.agent import Agent
 from service_mate.audit import AuditLog
-from service_mate.db import initialize_db, write_database
+from service_mate.db import initialize_db, open_db, write_database
 from service_mate.intents import Intent, IntentKind
-from service_mate.llm import ModelResult
+from service_mate.llm import ModelError, ModelResult
 from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW, MemoryStore
-from ui.backend import CustomerSession, compare_history
+from ui.backend import CustomerSession, compare_history, measure_history
 
 
 DAY = date(2026, 11, 20)
@@ -134,6 +136,54 @@ class MemoryStoreTests(unittest.TestCase):
         windows = compare_history(session, 2)
         self.assertIsNone(windows["recency"].first_service)
         self.assertEqual(windows["relevance"].first_service, "outage")
+        self.assertEqual([row["turn_index"] for row in windows["recency"].omitted], [1])
+        self.assertEqual([row["turn_index"] for row in windows["relevance"].omitted], [2])
+
+    def test_comparison_and_account_history_are_session_and_customer_scoped(self):
+        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        self.memory(session=session.session_id).record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
+        self.memory(session="same-customer").record_turn(2, DAY, "outage", ("OUTAGE_ACTIVE",))
+        self.memory("C002", session.session_id).record_turn(3, DAY, "outage", ("OUTAGE_ACTIVE",))
+
+        for window in compare_history(session, 0).values():
+            self.assertEqual(window.entries, [])
+            self.assertEqual([row["turn_index"] for row in window.omitted], [1])
+            self.assertIsNone(window.first_service)
+        self.assertEqual([row["summary_code"] for row in session.account_view().history], ["bill_lookup"])
+
+    def test_recall_evaluation_works_with_sqlite_closed(self):
+        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        memory = self.memory(session=session.session_id)
+        memory.record_turn(1, DAY, "outage", ("OUTAGE_ACTIVE",))
+        memory.record_turn(2, DAY, "bill_lookup", ("BILL_FOUND",))
+        connections = []
+
+        @contextmanager
+        def track_connection(path):
+            with open_db(path) as connection:
+                connections.append(connection)
+                yield connection
+
+        with patch("ui.backend.open_db", track_connection):
+            windows = compare_history(session, 1)
+        self.assertEqual(len(connections), 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connections[0].execute("SELECT 1")
+
+        with (patch("ui.backend.open_db", side_effect=AssertionError("Recall reopened SQLite")),
+              patch.object(MemoryStore, "short_history", side_effect=AssertionError("Recall reread history")),
+              patch("service_mate.llm._request", side_effect=[
+                  ModelError("UNREACHABLE", "Offline"), {"prompt_eval_count": 37},
+              ])):
+            records = measure_history(session, 1, windows)
+
+        recency, relevance = records
+        self.assertIsNone(recency["first_service"])
+        self.assertIsNone(recency["history_input_tokens"])
+        self.assertEqual(recency["token_count_error"], "UNREACHABLE")
+        self.assertEqual(relevance["first_service"], "outage")
+        self.assertEqual(relevance["history_input_tokens"], 37)
+        self.assertIsNone(relevance["token_count_error"])
 
     def test_recall_requires_all_turns_before_the_first_retained_service(self):
         session = CustomerSession(self.db, self.folder, "C001", DAY)
@@ -184,6 +234,14 @@ class MemoryAgentTests(unittest.TestCase):
         self.assertEqual(recalled.outcomes, ("MEMORY_RECALL",))
         self.assertIn("bill lookup", recalled.text)
         self.assertEqual(agent.turn(FIRST_SERVICE_QUESTION).outcomes, ("MEMORY_UNKNOWN",))
+
+    def test_live_short_term_recall_ignores_other_sessions(self):
+        agent = self.agent()
+        prior = MemoryStore(self.connection, "C001", "prior-session")
+        prior.record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
+        self.assertEqual(agent.turn(FIRST_SERVICE_QUESTION).outcomes, ("MEMORY_UNKNOWN",))
+        self.assertEqual(agent.turn("What was my last service request this session?").outcomes, ("MEMORY_UNKNOWN",))
+        self.assertIn("bill lookup", agent.turn("What was my last service request?").text)
 
     def test_agent_memory_recall_and_delete(self):
         agent = self.agent()

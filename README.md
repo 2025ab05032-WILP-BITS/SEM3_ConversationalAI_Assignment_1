@@ -36,7 +36,10 @@ Open `http://127.0.0.1:8501` if it does not open automatically. The app imports 
 
 For free-text interpretation, start Ollama and install `llama3.2:3b` with `ollama pull llama3.2:3b` if needed. Pick another installed model on **Demo & Evidence**, or set `SERVICEMATE_UI_MODEL` before launching. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory. Guided bill, outage, reading, receipt, and memory controls work with the database when Ollama is offline.
 
+In **Chat**, turn on **Use Ollama for guided requests** to send guided bill, outage, and meter-reading requests through the selected model. Each reply shows the number of model calls and available token counts. Ollama interprets the request, and the service tools retrieve the records and enforce confirmation before a write. Turn the switch off for direct guided requests.
+
 - **Chat** supports guided and free-text requests and reviews meter readings before approval.
+- **Bill Review** clarifies missing usage, asks before filing a review, and looks up saved requests by their BR reference or the latest request for the account. Try “My November bill looks wrong. You missed 42 units.” Demo review requests are stored locally alongside the selected billing database.
 - **My Service** shows the active account’s preferences, receipts, and service history.
 - **Demo & Evidence** starts dated sessions and runs reproducible backend checks. For the three required evidence scenes, use **Retry and save one reading**, **Reading confirmation after restart**, and **Memory across three dated sessions**. Download the generated JSONL for the report.
 

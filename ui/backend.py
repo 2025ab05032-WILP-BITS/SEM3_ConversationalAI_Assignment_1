@@ -14,8 +14,8 @@ from service_mate.audit import AuditLog, open_log
 from service_mate.billing_import import import_billing
 from service_mate.db import open_db, write_database
 from service_mate.intents import Intent
-from service_mate.llm import DEFAULT_URL, ModelSettings, OllamaInterpreter, measure_prompt_tokens
-from service_mate.memory import MemoryStore, recall_first_service
+from service_mate.llm import DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens
+from service_mate.memory import FIRST_SERVICE_QUESTION, HISTORY_POLICIES, MemoryStore, recall_first_service
 from service_mate.reliability import FailureSimulator
 from service_mate.tools import ReadingReceipt
 
@@ -147,9 +147,10 @@ class CustomerSession:
             )
             history = connection.execute(
                 """SELECT session_date, summary_code FROM conversation_turns
-                   WHERE customer_id = ? AND summary_code IN ('bill_lookup', 'outage', 'meter_reading')
-                   ORDER BY session_date DESC, conversation_turn_id DESC LIMIT 15""",
-                (self.account,),
+                   WHERE customer_id = ? AND session_id = ?
+                     AND summary_code IN ('bill_lookup', 'outage', 'meter_reading')
+                   ORDER BY turn_index DESC LIMIT 15""",
+                (self.account, self.session_id),
             )
             return AccountView(meter, reading, proposal, preferences, list(map(dict, receipts)),
                                list(map(dict, history)))
@@ -157,6 +158,7 @@ class CustomerSession:
     def turn(
         self, text: str, plan: tuple[Intent, ...] | None = None, *,
         approval: str | None = None,
+        force_model: bool = False,
         on_event: Callable[[str, dict], None] | None = None,
     ) -> Reply:
         with write_database(self.database) as (connection, _), open_log(self.log) as stream:
@@ -193,7 +195,7 @@ class CustomerSession:
                 if not target and text.strip().casefold() == "yes" and self._receipt_id:
                     effective_text = f"find receipt {self._receipt_id}"
                 try:
-                    reply = agent.turn(effective_text, plan=plan)
+                    reply = agent.turn(effective_text, plan=plan, force_model=force_model)
                 finally:
                     self._pending = agent.pending
                     self._awaiting_value = agent.awaiting_reading_value
@@ -242,7 +244,11 @@ def reading_counts(database: Path) -> tuple[int, int]:
 @dataclass(frozen=True)
 class HistoryWindow:
     entries: list[dict]
-    first_service: str | None
+    omitted: list[dict]
+
+    @property
+    def first_service(self) -> str | None:
+        return recall_first_service(self.entries)
 
     def input_tokens(self, settings: ModelSettings) -> int:
         if not self.entries:
@@ -252,11 +258,41 @@ class HistoryWindow:
 
 
 def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWindow]:
+    """Capture both strategies and their full baseline from the same database snapshot."""
     with open_db(session.database) as connection:
         connection.execute("BEGIN")
         memory = MemoryStore(connection, session.account, session.session_id)
-        windows = {}
-        for policy in ("recency", "relevance"):
-            entries = memory.short_history(limit, policy)
-            windows[policy] = HistoryWindow(entries, recall_first_service(entries))
-        return windows
+        baseline = memory.short_history(limit=None)
+        retained = {policy: memory.short_history(limit, policy) for policy in HISTORY_POLICIES}
+
+    windows = {}
+    for policy, entries in retained.items():
+        kept_indices = {row["turn_index"] for row in entries}
+        omitted = [row for row in baseline if row["turn_index"] not in kept_indices]
+        windows[policy] = HistoryWindow(entries, omitted)
+    return windows
+
+
+def measure_history(session: CustomerSession, limit: int, windows: dict[str, HistoryWindow]) -> list[dict]:
+    """Measure each detached window and produce records for display and JSONL logging."""
+    records = []
+    for policy, window in windows.items():
+        try:
+            tokens = window.input_tokens(session.settings)
+            error = None
+        except ModelError as failure:
+            tokens = None
+            error = failure.code
+        records.append({
+            "session_id": session.session_id,
+            "question": FIRST_SERVICE_QUESTION,
+            "policy": policy,
+            "window_size": limit,
+            "model": session.settings.model,
+            "first_service": window.first_service,
+            "retained": window.entries,
+            "omitted": window.omitted,
+            "history_input_tokens": tokens,
+            "token_count_error": error,
+        })
+    return records

@@ -2,11 +2,14 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import json
 from statistics import mean
 from uuid import uuid4
 
 import streamlit as st
 
+from experiments.run_task4_memory import P04_STEPS
+from service_mate.audit import open_log
 from service_mate.intents import Condition, Dependency, Intent, IntentKind
 from service_mate.llm import ModelError, list_installed_models
 from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW
@@ -14,7 +17,7 @@ from service_mate.reliability import CIRCUIT_RESET_SECONDS, RETRY_DELAY_SECONDS
 
 from ui.backend import (
     CustomerSession, DEMO_ACCOUNT, DEMO_DATE, ROOT, circuit_rows, compare_history, import_snapshot,
-    load_rows, reading_counts, runtime_root,
+    load_rows, measure_history, reading_counts, runtime_root,
 )
 from ui.chat import send
 
@@ -165,14 +168,8 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
         exercise("Forget preferred area", ("MEMORY_DELETED",))
         exercise("Any outage?", ("AREA_REQUIRED",), (Intent(IntentKind.OUTAGE),))
     elif name == FIRST_SERVICE_SCENARIO:
-        exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))
-        for area, expected in (("NORTH", "OUTAGE_ACTIVE"), ("EAST", "OUTAGE_CLEAR"),
-                               ("SOUTH", "OUTAGE_CLEAR")):
-            exercise(f"Check for an outage in {area.title()}.", (expected,),
-                     (Intent(IntentKind.OUTAGE, area=area),))
-        exercise("Show my latest bill again.", ("BILL_FOUND",), (bill,))
-        exercise("Check for an outage in West.", ("OUTAGE_CLEAR",),
-                 (Intent(IntentKind.OUTAGE, area="WEST"),))
+        for text, expected, plan in P04_STEPS:
+            exercise(text, expected, plan)
     else:
         for _ in range(20):
             exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))
@@ -262,7 +259,7 @@ def _scenario_view(active: CustomerSession) -> None:
     st.dataframe(result["steps"], hide_index=True)
     if result["name"] == FIRST_SERVICE_SCENARIO:
         with st.expander("Compare memory history strategies", expanded=True):
-            _history_view(current, key="scenario_history")
+            _history_view(current, key="scenario_history", case_id="P04")
     circuits = circuit_rows(current.database)
     if circuits:
         st.write("Persisted circuit state")
@@ -270,42 +267,49 @@ def _scenario_view(active: CustomerSession) -> None:
     _audit_view(result["sessions"])
 
 
-def _history_view(session: CustomerSession, *, key: str) -> None:
+def _history_view(session: CustomerSession, *, key: str, case_id: str | None = None) -> None:
     limit = st.slider("Maximum retained turns", min_value=1, max_value=12,
                       value=FIRST_SERVICE_WINDOW, key=f"{key}_limit")
     windows = compare_history(session, limit)
     st.markdown(f"**Recall question** — {FIRST_SERVICE_QUESTION}")
-    st.caption(
-        f"Live recall uses the latest {FIRST_SERVICE_WINDOW} turns. In the six-turn demo, "
-        "both strategies need all six to establish the first bill lookup. At five turns, "
-        "the later bill lookup remains visible but cannot establish what came first."
-    )
+    st.caption(f"Live recall uses the latest {FIRST_SERVICE_WINDOW} turns. Each answer below uses its own retained turns.")
     if not any(window.entries for window in windows.values()):
         st.info("No recorded turns in this session.")
         return
 
-    st.caption(f"Measure the JSON history payload with {session.settings.model}. "
-               "The count excludes the question and instructions.")
+    st.caption(f"The {session.settings.model} token count covers the retained JSON history payload.")
     measurement_key = f"{key}_measurement"
     signature = (session.session_id, session.settings, windows)
-    if st.button("Measure history input tokens", key=f"{key}_measure"):
-        try:
-            with st.spinner("Measuring history with Ollama…"):
-                tokens = {policy: window.input_tokens(session.settings) for policy, window in windows.items()}
-        except ModelError as error:
-            st.session_state.pop(measurement_key, None)
-            st.warning(str(error))
-        else:
-            st.session_state[measurement_key] = (signature, tokens)
+    evidence_log = session.log.with_suffix(".memory.jsonl")
+    if st.button("Measure and log history tokens", key=f"{key}_measure"):
+        with st.spinner("Measuring history with Ollama…"):
+            records = measure_history(session, limit, windows)
+        measured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with open_log(evidence_log) as stream:
+            for record in records:
+                record.update(ts_utc=measured_at, case_id=case_id)
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+        st.session_state[measurement_key] = (signature, {record["policy"]: record for record in records})
     measured = st.session_state.get(measurement_key)
-    tokens = measured[1] if measured and measured[0] == signature else {}
+    measurements = measured[1] if measured and measured[0] == signature else {}
     labels = {"recency": "Recency", "relevance": "Outage-first relevance"}
     for column, (policy, window) in zip(st.columns(2), windows.items()):
         column.markdown(f"**{labels[policy]}**")
         column.write(window.first_service.replace("_", " ") if window.first_service else "Unknown")
-        if policy in tokens:
-            column.metric("History input tokens", tokens[policy])
+        if policy in measurements:
+            measurement = measurements[policy]
+            if measurement["token_count_error"]:
+                column.warning(f"Token measurement unavailable ({measurement['token_count_error']}).")
+            else:
+                column.metric("History input tokens", measurement["history_input_tokens"])
+        column.write(f"Retained turns · {len(window.entries)}")
         column.dataframe(window.entries, hide_index=True)
+        column.write(f"Omitted turns · {len(window.omitted)}")
+        if window.omitted:
+            column.dataframe(window.omitted, hide_index=True)
+    if evidence_log.is_file():
+        st.download_button("Download memory comparison JSONL", evidence_log.read_bytes(),
+                           file_name=evidence_log.name, mime="application/x-ndjson", key=f"{key}_download")
 
 
 def _evaluation_view(active: CustomerSession) -> None:

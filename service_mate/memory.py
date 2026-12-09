@@ -7,6 +7,7 @@ import sqlite3
 PREFERENCE_KEYS = frozenset({"preferred_area", "reply_style"})
 FIRST_SERVICE_QUESTION = "What was the first service I asked about in this session?"
 FIRST_SERVICE_WINDOW = 6
+HISTORY_POLICIES = ("recency", "relevance")
 
 
 def recall_first_service(entries: list[dict]) -> str | None:
@@ -36,18 +37,8 @@ class MemoryStore:
         )
         self.connection.commit()
 
-    def first_service(self, *, current_session: bool = False) -> str | None:
-        if current_session:
-            return recall_first_service(self.short_history(limit=FIRST_SERVICE_WINDOW))
-        row = self.connection.execute(
-            """SELECT summary_code FROM conversation_turns
-               WHERE customer_id = ? AND summary_code != 'conversation'
-               ORDER BY session_date, conversation_turn_id LIMIT 1""",
-            (self.customer_id,),
-        ).fetchone()
-        return row["summary_code"] if row is not None else None
-
-    def last_service(self) -> str | None:
+    def last_customer_service(self) -> str | None:
+        """Recall the latest service across sessions for the durable memory command."""
         row = self.connection.execute(
             """SELECT summary_code FROM conversation_turns
                WHERE customer_id = ? AND summary_code != 'conversation'
@@ -56,10 +47,11 @@ class MemoryStore:
         ).fetchone()
         return row["summary_code"] if row is not None else None
 
-    def short_history(self, limit: int = FIRST_SERVICE_WINDOW, policy: str = "recency") -> list[dict]:
-        if policy not in {"recency", "relevance"}:
+    def short_history(self, limit: int | None = FIRST_SERVICE_WINDOW, policy: str = "recency") -> list[dict]:
+        """Read the current session window. The evaluator uses None for the full baseline."""
+        if policy not in HISTORY_POLICIES:
             raise ValueError("Memory policy must be recency or relevance.")
-        if limit < 0:
+        if limit is not None and limit < 0:
             raise ValueError("Memory limit must be nonnegative.")
 
         rows = self.connection.execute(
@@ -68,7 +60,7 @@ class MemoryStore:
                ORDER BY CASE WHEN ? = 'relevance'
                    AND (outcomes LIKE '%OUTAGE%' OR summary_code LIKE '%outage%') THEN 0 ELSE 1 END,
                    turn_index DESC LIMIT ?""",
-            (self.customer_id, self.session_id, policy, limit),
+            (self.customer_id, self.session_id, policy, -1 if limit is None else limit),
         ).fetchall()
         return [dict(row) for row in (reversed(rows) if policy == "recency" else rows)]
 

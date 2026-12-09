@@ -1,4 +1,4 @@
-"""Customer-scoped service history and memory controls."""
+"""Service activity, receipts, and memory controls."""
 
 import streamlit as st
 
@@ -10,7 +10,7 @@ def show() -> None:
     account = session.account_view()
     st.title("My Service")
     st.caption(f"Account {session.account} · Meter {account.meter_id}")
-    preferences, receipts, history = st.tabs(["Saved preferences", "Reading receipts", "Recent service"])
+    preferences, receipts, history = st.tabs(["Saved preferences", "Reading receipts", "This session"])
 
     with preferences:
         if account.preferences:
@@ -76,7 +76,7 @@ def show() -> None:
                 for row in account.history
             ], hide_index=True)
         else:
-            st.info("No completed service activity for this account.")
+            st.info("No completed service activity in this session.")
 
 
 if __name__ == "__main__":

@@ -24,16 +24,18 @@ WARNINGS = {
 
 
 def send(session: CustomerSession, text: str, plan: tuple[Intent, ...] | None = None, *,
-         approval: str | None = None) -> Reply:
+         approval: str | None = None, force_model: bool = False) -> Reply:
     with st.status("ServiceMate is working…", expanded=False) as status:
         def progress(event, fields):
-            if event == "tool_attempt" and fields["status"] == "FAILED":
+            if event == "model_start":
+                status.update(label=f"Interpreting request with Ollama ({session.settings.model})…")
+            elif event == "tool_attempt" and fields["status"] == "FAILED":
                 status.update(label="A service tool failed. Checking whether it can recover…")
             elif event == "reading_reconciliation":
                 status.update(label="Checking for a saved reading receipt…")
 
         try:
-            return session.turn(text, plan, approval=approval, on_event=progress)
+            return session.turn(text, plan, approval=approval, force_model=force_model, on_event=progress)
         except (OSError, sqlite3.Error):
             status.update(label="ServiceMate could not complete the request", state="error")
             reply = Reply("The database or audit file is unavailable. Check for a saved receipt "
@@ -92,16 +94,18 @@ def render_reply(reply: Reply, *, detailed: bool = False) -> None:
             st.write(step.text)
 
 
-def _render_model_tokens(model_tokens: tuple[tuple[int | None, int | None], ...] | None) -> None:
+def _render_model_tokens(model_tokens: tuple[tuple[int | None, int | None], ...] | None, model: str) -> None:
     if model_tokens is None:
         st.caption("Model token usage unavailable")
     elif not model_tokens:
-        st.caption("Model tokens · 0 input · 0 output (no model call)")
+        st.caption("Direct handling · 0 model calls")
     else:
         inputs, outputs = zip(*model_tokens)
         input_count = "unavailable" if None in inputs else f"{sum(inputs):,}"
         output_count = "unavailable" if None in outputs else f"{sum(outputs):,}"
-        st.caption(f"Model tokens · Input {input_count} · Output {output_count}")
+        count = len(model_tokens)
+        calls = "1 model call" if count == 1 else f"{count} model calls"
+        st.caption(f"Ollama · {model} · {calls} · Input tokens {input_count} · Output tokens {output_count}")
 
 
 def approval_panel(session: CustomerSession, account: AccountView, *, prefix: str) -> None:
@@ -140,7 +144,7 @@ def approval_panel(session: CustomerSession, account: AccountView, *, prefix: st
             st.rerun()
 
 
-def _guided_request(session: CustomerSession) -> None:
+def _guided_request(session: CustomerSession, force_model: bool) -> None:
     action = st.session_state.get("chat_action")
     if action == "Check bill":
         with st.form("bill_lookup"):
@@ -149,7 +153,7 @@ def _guided_request(session: CustomerSession) -> None:
             if st.form_submit_button("Look up bill", type="primary"):
                 query = query.strip().upper()
                 if by == "Latest bill":
-                    send(session, "Show my latest bill.", (Intent(IntentKind.BILL),))
+                    send(session, "Show my latest bill.", (Intent(IntentKind.BILL),), force_model=force_model)
                 elif not query:
                     st.error("Enter a billing period or bill ID.")
                     return
@@ -159,9 +163,11 @@ def _guided_request(session: CustomerSession) -> None:
                     except ValueError:
                         st.error("Enter a valid period in YYYY-MM format.")
                         return
-                    send(session, f"Show my bill for {period}.", (Intent(IntentKind.BILL, period=period),))
+                    send(session, f"Show my bill for {period}.", (Intent(IntentKind.BILL, period=period),),
+                         force_model=force_model)
                 else:
-                    send(session, f"Show my bill {query}.", (Intent(IntentKind.BILL, bill_id=query),))
+                    send(session, f"Show my bill {query}.", (Intent(IntentKind.BILL, bill_id=query),),
+                         force_model=force_model)
                 st.session_state.pop("chat_action", None)
                 st.rerun()
     elif action == "Check outage":
@@ -175,14 +181,16 @@ def _guided_request(session: CustomerSession) -> None:
                 request = f"Check for an outage in {area}."
                 plan = (Intent(IntentKind.OUTAGE, area=area.upper()),)
                 if follow_up != "Skip bill lookup":
-                    dependency = {
-                        "Also show latest bill": None,
-                        "Show bill only if the outage is active": Dependency(0, Condition.ACTIVE),
-                        "Show bill only if the area is clear": Dependency(0, Condition.CLEAR),
+                    message, dependency = {
+                        "Also show latest bill": ("Also show my latest bill.", None),
+                        "Show bill only if the outage is active": (
+                            "If there is an outage, show my latest bill.", Dependency(0, Condition.ACTIVE)),
+                        "Show bill only if the area is clear": (
+                            "If there is no outage, show my latest bill.", Dependency(0, Condition.CLEAR)),
                     }[follow_up]
-                    request = f"{request} {follow_up}."
+                    request = f"{request} {message}"
                     plan += (Intent(IntentKind.BILL, when=dependency),)
-                send(session, request, plan)
+                send(session, request, plan, force_model=force_model)
                 st.session_state.pop("chat_action", None)
                 st.rerun()
     elif action == "Submit meter reading":
@@ -199,15 +207,16 @@ def _guided_request(session: CustomerSession) -> None:
                 if value is None:
                     st.error("Enter the reading in kWh.")
                     return
-                request = f"Submit meter reading {value} kWh on {day}."
+                detail = f"a meter reading of {value} kWh on {day}."
                 reading = Intent(IntentKind.READING, reading_kwh=value, reading_date=day.isoformat())
                 st.session_state["reading_guard_area"] = area
                 if area == "No outage check":
-                    send(session, request, (reading,))
+                    send(session, f"Submit {detail}", (reading,), force_model=force_model)
                 else:
                     guarded_reading = replace(reading, when=Dependency(0, Condition.CLEAR))
-                    send(session, f"If there is no outage in {area}, {request.lower()}",
-                         (Intent(IntentKind.OUTAGE, area=area.upper()), guarded_reading))
+                    conditional = f"Check for an outage in {area}. If there is no outage, submit {detail}"
+                    send(session, conditional,
+                         (Intent(IntentKind.OUTAGE, area=area.upper()), guarded_reading), force_model=force_model)
                 st.session_state.pop("chat_edit", None)
                 st.session_state.pop("chat_action", None)
                 st.rerun()
@@ -229,6 +238,14 @@ def show() -> None:
     st.title("Chat")
     if not session.transcript:
         st.write("Check your electricity bill, look up a power outage, or submit a meter reading.")
+    force_model = st.toggle(
+        "Use Ollama for guided requests", key="_chat_force_model", value=st.session_state.get("chat_force_model", False),
+        help="Route guided bill, outage, and meter-reading requests and typed reading shortcuts through Ollama. "
+             "Confirmations, receipt lookups, and memory commands run directly.",
+    )
+    st.session_state["chat_force_model"] = force_model
+    if force_model:
+        st.caption(f"Request interpretation · {session.settings.model}")
     actions = st.columns(4)
     labels = ("Check bill", "Check outage", "Submit meter reading", "Find receipt")
     for column, label in zip(actions, labels):
@@ -243,17 +260,17 @@ def show() -> None:
             st.text(turn.text)
         with st.chat_message("assistant", avatar=":material/bolt:"):
             render_reply(turn.reply, detailed=account.preferences.get("reply_style") == "DETAILED")
-            _render_model_tokens(turn.model_tokens)
+            _render_model_tokens(turn.model_tokens, session.settings.model)
 
     if account.approval_target is not None:
         approval_panel(session, account, prefix="chat")
     else:
-        _guided_request(session)
+        _guided_request(session, force_model)
 
     prompt = st.chat_input("Type a message to ServiceMate", max_chars=1200)
     if prompt:
         st.session_state.pop("chat_action", None)
-        send(session, prompt, approval=account.approval_target)
+        send(session, prompt, approval=account.approval_target, force_model=force_model)
         st.rerun()
 
 

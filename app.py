@@ -44,6 +44,7 @@ with st.sidebar:
 
 page = st.navigation([
     st.Page("ui/chat.py", title="Chat", icon=":material/chat:", default=True),
+    st.Page("ui/bill_review.py", title="Bill Review", icon=":material/rate_review:"),
     st.Page("ui/my_service.py", title="My Service", icon=":material/receipt_long:"),
     st.Page("ui/evidence.py", title="Demo & Evidence", icon=":material/fact_check:"),
 ])

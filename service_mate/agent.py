@@ -12,7 +12,7 @@ from .audit import AuditLog
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
 from .llm import Interpreter, ModelError
-from .memory import MemoryStore
+from .memory import MemoryStore, recall_first_service
 from .replies import display
 from .reliability import CircuitOpenError, FailureSimulator, ReliabilityController, ToolAttempt
 from .tools import (
@@ -99,12 +99,12 @@ class Agent:
     def _emit(self, event: str, **fields) -> None:
         self.audit.emit(event, turn_index=self.turn_index, **fields)
 
-    def turn(self, text: str, *, plan: tuple[Intent, ...] | None = None) -> Reply:
-        """Run free text or intents constructed by a trusted application control."""
+    def turn(self, text: str, *, plan: tuple[Intent, ...] | None = None, force_model: bool = False) -> Reply:
+        """Run free text or optionally verify guided intents through the model."""
         self.turn_index += 1
         start = monotonic()
         self._emit("turn_start")
-        reply = self._handle(text.strip(), start + TURN_TIMEOUT_SECONDS, plan)
+        reply = self._handle(text.strip(), start + TURN_TIMEOUT_SECONDS, plan, force_model)
         self._emit("reply", outcome_codes=reply.outcomes, latency_ms=round((monotonic() - start) * 1000, 3))
         services = {
             "OUTAGE_ACTIVE": "outage", "OUTAGE_CLEAR": "outage", "BILL_FOUND": "bill_lookup",
@@ -118,7 +118,7 @@ class Agent:
     def _ask_area(self) -> str:
         return "Which area should I check? Available areas: " + ", ".join(sorted(self.areas)) + "."
 
-    def _handle(self, text: str, deadline: float, plan: tuple[Intent, ...] | None) -> Reply:
+    def _handle(self, text: str, deadline: float, plan: tuple[Intent, ...] | None, force_model: bool) -> Reply:
         if not text:
             return Reply("Please enter a bill or outage request.", ("EMPTY_INPUT",))
         if len(text) > MAX_INPUT_LENGTH:
@@ -223,12 +223,16 @@ class Agent:
         if "what do you remember" in lowered or "remember about me" in lowered:
             return Reply(self.memory.summary(), ("MEMORY_RECALL",))
         if "what was my last service" in lowered:
-            last = self.memory.last_service()
+            if "this session" in lowered:
+                last = next((row["summary_code"] for row in reversed(self.memory.short_history())
+                             if row["summary_code"] != "conversation"), None)
+            else:
+                last = self.memory.last_customer_service()
             if last is None:
                 return Reply("I do not have an earlier service request in my history.", ("MEMORY_UNKNOWN",))
             return Reply(f"Your last service request was {last.replace('_', ' ')}.", ("MEMORY_RECALL",))
         if "what was the first service" in lowered:
-            first = self.memory.first_service(current_session=True)
+            first = recall_first_service(self.memory.short_history())
             if first is None:
                 return Reply("I cannot tell which service was first from the turns I retained.", ("MEMORY_UNKNOWN",))
             return Reply(f"Your first service request this session was {first.replace('_', ' ')}.", ("MEMORY_RECALL",))
@@ -275,15 +279,20 @@ class Agent:
                          ("MEMORY_CONSENT_REQUIRED",))
 
         try:
-            intents = plan if plan is not None else self._interpret(text, deadline)
-            if plan is not None:
-                self._emit("decision", code="GUIDED_REQUEST", intents=[intent.kind.value for intent in plan])
+            if plan is not None and not force_model:
+                intents = plan
+                self._emit("decision", code="GUIDED_REQUEST", intents=[intent.kind.value for intent in intents])
+            else:
+                intents = self._interpret(text, deadline, force_model=force_model, expected_plan=plan)
         except ModelError:
             return Reply(
                 "I couldn’t reach or get a usable response from the model. Please try again.",
                 ("MODEL_UNAVAILABLE",),
             )
         except PlanError:
+            if plan is not None:
+                return Reply("The model couldn’t match the options you selected. Try again or turn off Ollama for guided requests.",
+                             ("CLARIFICATION_REQUIRED",))
             return Reply(
                 "I couldn’t interpret the request safely. Please rephrase the bill or outage lookup.",
                 ("CLARIFICATION_REQUIRED",),
@@ -297,10 +306,15 @@ class Agent:
         foreign_account = bool(account_codes - {self.customer_id} or meter_codes - {self.meter_id})
         return self._execute(PendingPlan(intents, foreign_account), deadline)
 
-    def _interpret(self, text: str, deadline: float) -> tuple[Intent, ...]:
+    def _interpret(self, text: str, deadline: float, *, force_model: bool = False,
+                   expected_plan: tuple[Intent, ...] | None = None) -> tuple[Intent, ...]:
         reading = READING_COMMAND.fullmatch(text)
         if reading:
-            return (Intent(IntentKind.READING, reading_kwh=int(reading.group(1))),)
+            simple_reading = (Intent(IntentKind.READING, reading_kwh=int(reading.group(1))),)
+            if not force_model:
+                return simple_reading
+            if expected_plan is None:
+                expected_plan = simple_reading
 
         repair_code = None
         for attempt in (1, 2):
@@ -321,6 +335,8 @@ class Agent:
                 if result.truncated:
                     raise PlanError("OUTPUT_TRUNCATED")
                 intents = parse_plan(result.content, text, self.areas)
+                if expected_plan is not None and intents != expected_plan:
+                    raise PlanError("REQUEST_PLAN_MISMATCH")
                 status = "VALID"
             except PlanError as error:
                 status = error.code
