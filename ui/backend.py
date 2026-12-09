@@ -65,17 +65,13 @@ class AccountView:
         return None
 
 
-def _latest_approval(connection: sqlite3.Connection, customer: str) -> tuple[dict | None, dict | None]:
+def _latest_reading_approval(connection: sqlite3.Connection, customer: str) -> dict | None:
     reading = connection.execute(
         """SELECT operation_id, meter_id, reading_date, value_kwh, state FROM reading_operations
            WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
            ORDER BY created_turn DESC, rowid DESC LIMIT 1""", (customer,),
     ).fetchone()
-    preference = connection.execute(
-        """SELECT pending_id, key, value FROM pending_preferences
-           WHERE customer_id = ? ORDER BY pending_id DESC LIMIT 1""", (customer,),
-    ).fetchone()
-    return (dict(reading) if reading else None, dict(preference) if preference else None)
+    return dict(reading) if reading else None
 
 
 @dataclass(frozen=True)
@@ -121,6 +117,8 @@ class CustomerSession:
     _turn_index: int = field(default=0, init=False)
     _event_index: int = field(default=0, init=False)
     _receipt_id: str | None = field(default=None, init=False)
+    _preference_proposal: dict | None = field(default=None, init=False)
+    _tool_outputs: list[dict] = field(default_factory=list, init=False)
     _failures: FailureSimulator = field(init=False)
 
     def __post_init__(self):
@@ -132,7 +130,8 @@ class CustomerSession:
 
     def account_view(self) -> AccountView:
         with open_db(self.database) as connection:
-            reading, proposal = _latest_approval(connection, self.account)
+            reading = _latest_reading_approval(connection, self.account)
+            proposal = self._preference_proposal
             preferences = dict(connection.execute(
                 "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
                 (self.account,),
@@ -175,13 +174,15 @@ class CustomerSession:
                            failure_scripts=self.scripts)
 
             agent = Agent(connection, self.account, self.day, model, audit, mode=self.mode,
-                          session_id=self.session_id, failures=self._failures, revisit_existing_readings=True)
+                          session_id=self.session_id, failures=self._failures, revisit_existing_readings=True,
+                          pending_preference=self._preference_proposal, tool_outputs=self._tool_outputs)
             agent.turn_index = self._turn_index
             agent.pending = self._pending
             agent.awaiting_reading_value = self._awaiting_value
 
             effective_text = text
-            reading, proposal = _latest_approval(connection, self.account)
+            reading = _latest_reading_approval(connection, self.account)
+            proposal = self._preference_proposal
             agent.pending_reading_operation = reading["operation_id"] if reading else None
             target = reading["operation_id"] if reading else (
                 f"preference:{proposal['pending_id']}" if proposal else None)
@@ -198,6 +199,10 @@ class CustomerSession:
                     reply = agent.turn(effective_text, plan=plan, force_model=force_model)
                 finally:
                     self._pending = agent.pending
+                    self._preference_proposal = agent.memory.pending_preference
+                    self._tool_outputs = agent.tool_outputs[-8:]
+                    if self._preference_proposal is not None:
+                        self._preference_proposal.setdefault("pending_id", uuid4().hex)
                     self._awaiting_value = agent.awaiting_reading_value
                     self._turn_index = agent.turn_index
                     self._event_index = audit.event_index
