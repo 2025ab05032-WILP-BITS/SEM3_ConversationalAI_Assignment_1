@@ -1,18 +1,23 @@
-"""Regression checks for ODS ingestion and the SQLite schema upgrade."""
+"""Regression checks for billing ingestion and the SQLite schema upgrade."""
 
+from contextlib import closing, redirect_stdout
 from datetime import date
+from io import StringIO
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+from service_mate.__main__ import main
 from service_mate.billing_import import BillingImportError, import_billing, NS
 from service_mate.billing_schema import BILLS_SQL, LEDGER_FIELDS, WORKBOOK_COLUMNS
 from service_mate.contracts import BillStatus
-from service_mate.db import initialize_db, open_db, SCHEMA
-from service_mate.tools import get_bill
+from service_mate.db import initialize_db, open_db, SCHEMA, SCHEMA_VERSION
+from service_mate.llm import ModelResult, OllamaInterpreter
+from service_mate.tools import get_bill, get_outage
 
 
 PERIOD = "2026-11"
@@ -29,6 +34,8 @@ SOURCE_VALUES = {
     "current_bill_paise": "477.1599999999999", "net_payable_paise": "577",
     "payment_status": "Overdue",
 }
+
+MEMORY_TABLES = ("conversation_turns", "customer_preferences", "pending_preferences")
 
 
 def _element(parent, ns, tag):
@@ -81,6 +88,88 @@ class BillingImportTests(unittest.TestCase):
         options = {"period": PERIOD, "due": DUE, "previous": PREVIOUS, "present": PRESENT}
         return import_billing(self.database, self.ods, **(options | changes))
 
+    def test_csv_and_service_data_build_a_repeatable_working_database(self):
+        data = Path(__file__).resolve().parents[1] / "data"
+        arguments = [
+            "import-billing", "--db", str(self.database),
+            "--csv", str(data / "Sample_billing_data_45.csv"),
+            "--service-data", str(data / "service_areas_outages.json"),
+            "--period", PERIOD, "--due-date", DUE.isoformat(),
+            "--previous-reading-date", PREVIOUS.isoformat(),
+            "--present-reading-date", PRESENT.isoformat(),
+        ]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main(arguments), 0)
+            self.assertEqual(main(arguments), 0)
+        with open_db(self.database) as connection:
+            for table, count in (
+                ("customers", 45), ("meters", 45), ("bills", 45),
+                ("readings", 90), ("billing_ledger", 45), ("outages", 2),
+            ):
+                with self.subTest(table=table):
+                    self.assertEqual(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0], count)
+            self.assertIsNone(get_bill(connection, "C001", PRESENT).data)
+            self.assertEqual(get_bill(connection, "2453076000", PRESENT).data.amount_paise, 57700)
+            self.assertEqual(get_outage(connection, "North", PRESENT).data.outage_id, "O101")
+            self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
+
+    def test_chat_upgrades_an_imported_v2_database_and_accepts_its_area_codes(self):
+        csv_path = Path(__file__).resolve().parents[1] / "data" / "Sample_billing_data_45.csv"
+        import_billing(
+            self.database, csv_path, csv_input=True,
+            period=PERIOD, due=DUE, previous=PREVIOUS, present=PRESENT,
+        )
+        customer = "2453076000"
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            for table in MEMORY_TABLES:
+                connection.execute(f"DROP TABLE {table}")
+            connection.execute("PRAGMA user_version = 2")
+            area = connection.execute(
+                "SELECT area_id FROM customers WHERE customer_id = ?", (customer,),
+            ).fetchone()[0]
+        with open_db(self.database) as connection:
+            self.assertEqual(get_bill(connection, customer, PRESENT).data.amount_paise, 57700)
+
+        inputs = StringIO(
+            '{"text":"Is there an outage?"}\n'
+            f'{{"text":"Area {area}."}}\n'
+            f'{{"text":"Set my preferred area to {area}"}}\n'
+            '{"text":"yes"}\n'
+            '{"text":"Submit reading 5500."}\n'
+            '{"text":"yes"}\n'
+            '{"text":"/exit"}\n'
+        )
+        output = StringIO()
+        chat = [
+            "chat", "--db", str(self.database), "--customer", customer,
+            "--date", "2026-11-21", "--io", "jsonl", "--log", str(self.directory / "chat.jsonl"),
+        ]
+        with (patch("service_mate.chat.OllamaInterpreter") as interpreter,
+              patch("sys.stdin", inputs), redirect_stdout(output)):
+            interpreter.return_value.prompt_hash = "billing-chat-test"
+            interpreter.return_value.complete.return_value = ModelResult(
+                '{"intents":[{"kind":"outage_lookup","args":{}}]}',
+            )
+            self.assertEqual(main(chat), 0)
+        settings = interpreter.call_args.args[0]
+        self.assertEqual(settings.prompt, "v3")
+        self.assertIn('"reading_submit"', OllamaInterpreter(settings).system)
+        self.assertEqual(interpreter.return_value.complete.call_count, 1)
+        self.assertIn("OUTAGE_CLEAR", output.getvalue())
+        self.assertIn("MEMORY_SAVED", output.getvalue())
+        self.assertIn("READING_CONFIRMATION_REQUIRED", output.getvalue())
+        self.assertIn("READING_SUBMITTED", output.getvalue())
+        with open_db(self.database) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM billing_ledger").fetchone()[0], 45)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 91)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM conversation_turns").fetchone()[0], 6)
+            self.assertEqual(connection.execute(
+                "SELECT value FROM customer_preferences WHERE customer_id = ? AND key = 'preferred_area'",
+                (customer,),
+            ).fetchone()[0], area)
+            self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
+
     def test_import_preserves_the_ledger_and_supports_existing_tools(self):
         _workbook(self.ods, SOURCE_VALUES)
         self.assertEqual(self.load().rows, 1)
@@ -110,12 +199,35 @@ class BillingImportTests(unittest.TestCase):
     def test_import_conflict_rolls_back_all_records(self):
         initialize_db(self.database)
         _workbook(self.ods, SOURCE_VALUES, SOURCE_VALUES | {"source_serial": 2})
-        with self.assertRaisesRegex(BillingImportError, "constraint"):
-            self.load()
+        for reset in (False, True):
+            with self.subTest(reset=reset):
+                with self.assertRaisesRegex(BillingImportError, "constraint"):
+                    self.load(reset=reset)
+                with open_db(self.database) as connection:
+                    self.assertEqual(connection.execute("SELECT count(*) FROM bills").fetchone()[0], 3)
+                    self.assertEqual(connection.execute("SELECT count(*) FROM billing_imports").fetchone()[0], 0)
+                    self.assertEqual(connection.execute("SELECT count(*) FROM billing_ledger").fetchone()[0], 0)
+
+    def test_reset_clears_runtime_data_and_reloads_the_snapshot(self):
+        _workbook(self.ods, SOURCE_VALUES)
+        self.load()
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute(
+                "INSERT INTO readings VALUES ('TEST', 'AEH10001', '2026-11-21', 181, NULL)"
+            )
+            connection.execute(
+                "INSERT INTO tool_circuits VALUES ('get_bill', 'CLOSED', 0, NULL, '2026-11-21')"
+            )
+            connection.execute(
+                "INSERT INTO customer_preferences VALUES ('0012345678', 'reply_style', 'BRIEF', 1, '2026-11-21')"
+            )
+        self.assertFalse(self.load(reset=True).already_loaded)
         with open_db(self.database) as connection:
-            self.assertEqual(connection.execute("SELECT count(*) FROM bills").fetchone()[0], 3)
-            self.assertEqual(connection.execute("SELECT count(*) FROM billing_imports").fetchone()[0], 0)
-            self.assertEqual(connection.execute("SELECT count(*) FROM billing_ledger").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM readings").fetchone()[0], 2)
+            self.assertEqual(connection.execute("SELECT count(*) FROM tool_circuits").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM customer_preferences").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM billing_imports").fetchone()[0], 1)
+            self.assertEqual(get_bill(connection, "0012345678", PRESENT).data.amount_paise, 57700)
 
     def test_import_does_not_change_dates_for_an_existing_snapshot(self):
         _workbook(self.ods, SOURCE_VALUES)
@@ -136,7 +248,7 @@ class BillingImportTests(unittest.TestCase):
         connection.close()
         self.assertFalse(initialize_db(self.database))
         with open_db(self.database) as upgraded:
-            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.assertEqual(get_bill(upgraded, "C001", PRESENT).data.amount_paise, 84250)
             self.assertFalse(upgraded.execute("PRAGMA foreign_key_check").fetchall())
 

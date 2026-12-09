@@ -96,6 +96,7 @@ def prepare_reading(
     session_date: date,
     value_kwh: int,
     reading_date: date | None = None,
+    *, revisit_existing: bool = False,
 ) -> ToolResult:
     customer = normalize_code(customer_id)
     row = connection.execute(
@@ -130,14 +131,22 @@ def prepare_reading(
             return ToolResult(Outcome.READING_INVALID)
 
     existing = connection.execute(
-        "SELECT operation_id, state FROM reading_operations WHERE meter_id = ? AND reading_date = ?",
+        "SELECT operation_id, state, value_kwh FROM reading_operations WHERE meter_id = ? AND reading_date = ?",
         (owned_meter, day.isoformat()),
     ).fetchone()
     if existing is not None:
-        return ToolResult(Outcome.READING_CONFLICT)
+        if revisit_existing and existing["state"] == "COMMITTED" and existing["value_kwh"] == value_kwh:
+            return get_reading_receipt(connection, customer, existing["operation_id"])
+        if not revisit_existing or existing["state"] != "CANCELED":
+            return ToolResult(Outcome.READING_CONFLICT)
 
     operation_id = uuid4().hex
     try:
+        if existing is not None:
+            connection.execute(
+                "DELETE FROM reading_operations WHERE operation_id = ? AND state = 'CANCELED'",
+                (existing["operation_id"],),
+            )
         connection.execute(
             """INSERT INTO reading_operations
                (operation_id, customer_id, meter_id, reading_date, value_kwh, state, created_turn)
@@ -175,23 +184,30 @@ def submit_reading(
             ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
         )
 
-    if row["state"] != "APPROVED":
-        connection.execute(
-            "UPDATE reading_operations SET state = 'APPROVED' WHERE operation_id = ?",
-            (operation_id,),
-        )
+    if row["state"] == "CANCELED":
+        return ToolResult(Outcome.READING_CONFLICT)
 
     try:
+        if row["state"] == "PENDING_APPROVAL":
+            connection.execute(
+                """UPDATE reading_operations SET state = 'APPROVED'
+                   WHERE operation_id = ? AND state = 'PENDING_APPROVAL'""",
+                (operation_id,),
+            )
         connection.execute(
             """INSERT INTO readings
                (reading_id, meter_id, reading_date, value_kwh, operation_id)
                VALUES (?, ?, ?, ?, ?)""",
             (f"R-{operation_id}", row["meter_id"], row["reading_date"], row["value_kwh"], operation_id),
         )
-        connection.execute(
-            "UPDATE reading_operations SET state = 'COMMITTED' WHERE operation_id = ?",
+        committed = connection.execute(
+            """UPDATE reading_operations SET state = 'COMMITTED'
+               WHERE operation_id = ? AND state = 'APPROVED'""",
             (operation_id,),
-        )
+        ).rowcount
+        if committed != 1:
+            connection.rollback()
+            return ToolResult(Outcome.READING_CONFLICT)
         connection.execute(
             """INSERT INTO service_episodes
                (episode_id, customer_id, operation_id, kind, created_at, summary_code)
@@ -210,6 +226,9 @@ def submit_reading(
             Outcome.READING_SUBMITTED,
             ReadingReceipt(operation_id, row["meter_id"], parse_date(row["reading_date"]), row["value_kwh"]),
         )
+    except (sqlite3.Error, OSError):
+        connection.rollback()
+        raise
 
     return ToolResult(
         Outcome.READING_SUBMITTED,
@@ -244,12 +263,14 @@ def get_reading_receipt(
     )
 
 
-def cancel_reading(connection: sqlite3.Connection, operation_id: str) -> None:
-    connection.execute(
-        "UPDATE reading_operations SET state = 'CANCELED' WHERE operation_id = ?",
+def cancel_reading(connection: sqlite3.Connection, operation_id: str) -> bool:
+    canceled = connection.execute(
+        """UPDATE reading_operations SET state = 'CANCELED'
+           WHERE operation_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')""",
         (operation_id,),
-    )
+    ).rowcount == 1
     connection.commit()
+    return canceled
 
 
 def get_outage(

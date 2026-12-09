@@ -1,0 +1,382 @@
+"""Presenter controls, reproducible backend checks, and recorded evidence."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from statistics import mean
+from uuid import uuid4
+
+import streamlit as st
+
+from service_mate.intents import Condition, Dependency, Intent, IntentKind
+from service_mate.llm import ModelError, list_installed_models
+from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW
+from service_mate.reliability import CIRCUIT_RESET_SECONDS, RETRY_DELAY_SECONDS
+
+from ui.backend import (
+    CustomerSession, DEMO_ACCOUNT, DEMO_DATE, ROOT, circuit_rows, compare_history, import_snapshot,
+    load_rows, reading_counts, runtime_root,
+)
+from ui.chat import send
+
+
+FIRST_SERVICE_SCENARIO = "First-service recall after five distractors"
+
+SCENARIOS = (
+    "Retry and save one reading",
+    "Three failures, blocked call, and recovery",
+    "Commit followed by timeout",
+    "Unavailable outage with independent bill",
+    "Conditional bill and ReAct comparison",
+    "Reading confirmation after restart",
+    "Memory across three dated sessions",
+    "Seeded 20% failure workload",
+    FIRST_SERVICE_SCENARIO,
+)
+
+
+@st.cache_data(ttl=10, show_spinner=False)
+def _installed_models(base_url: str) -> tuple[str, ...]:
+    try:
+        return list_installed_models(base_url)
+    except ModelError:
+        return ()
+
+
+def _session_controls(active: CustomerSession) -> None:
+    base = st.session_state["demo_database"]
+    accounts = st.session_state["demo_accounts"]
+    models = _installed_models(active.settings.base_url)
+    choices = sorted({active.settings.model, *models})
+    with st.expander("Start a demo session"):
+        with st.form("new_demo_session"):
+            identity, run = st.columns(2)
+            account = identity.selectbox("Synthetic account", accounts, index=accounts.index(active.account))
+            day = identity.date_input("Session date", value=active.day)
+            keep_database = identity.selectbox("Database", [
+                "Keep current database", "Shared Streamlit demo database", "Fresh isolated database",
+            ])
+            model = run.selectbox("Ollama model", choices, index=choices.index(active.settings.model))
+            prompts = tuple(path.stem.removeprefix("system_") for path in sorted(
+                (ROOT / "prompts").glob("system_*.txt")
+            ))
+            prompt = run.selectbox("Prompt version", prompts, index=prompts.index(active.settings.prompt))
+            mode = run.selectbox("Execution mode", ["react", "baseline"], index=0 if active.mode == "react" else 1)
+            few_shot = run.checkbox("Add few-shot examples", value=active.settings.few_shot)
+            rate = run.selectbox("Random tool failures", [0.0, 0.2], format_func=lambda x: f"{x:.0%}")
+            seed = run.number_input("Failure seed", step=1, value=34)
+            if st.form_submit_button("Start session", type="primary"):
+                target = active.database
+                if keep_database == "Shared Streamlit demo database":
+                    target = base
+                elif keep_database == "Fresh isolated database":
+                    target = runtime_root() / "scenarios" / uuid4().hex / "billing.sqlite"
+                    import_snapshot(target)
+                st.session_state["customer_session"] = CustomerSession(
+                    target, runtime_root() / "audit", account, day,
+                    settings=replace(active.settings, model=model, prompt=prompt, few_shot=few_shot),
+                    mode=mode, failure_rate=rate, failure_seed=seed,
+                )
+                st.session_state.pop("chat_action", None)
+                st.session_state.pop("chat_edit", None)
+                st.session_state.pop("reading_guard_area", None)
+                st.rerun()
+        if not models:
+            st.caption("Ollama did not return a model list. Guided requests still use the service tools.")
+
+
+def _run_scenario(name: str, active: CustomerSession) -> dict:
+    folder = runtime_root() / "scenarios" / uuid4().hex
+    database = folder / "billing.sqlite"
+    import_snapshot(database)
+    scripts = {
+        SCENARIOS[0]: ("submit_reading=fail,ok",),
+        SCENARIOS[1]: ("get_outage=fail,fail,fail,ok",),
+        SCENARIOS[2]: ("submit_reading=commit-timeout",),
+        SCENARIOS[3]: ("get_outage=fail,fail,fail",),
+    }.get(name, ())
+    sessions = [CustomerSession(
+        database, folder, DEMO_ACCOUNT, DEMO_DATE, settings=active.settings, scripts=scripts,
+        failure_rate=0.2 if name == SCENARIOS[7] else 0.0, failure_seed=1,
+    )]
+    current = sessions[0]
+    steps = []
+
+    def exercise(text, expected, plan=None, *, approval=None, contains=None):
+        reply = current.turn(text, plan, approval=approval)
+        passed = reply.outcomes == expected and (contains is None or contains in reply.text)
+        steps.append({"Request": text, "Expected": ", ".join(expected), "Actual": ", ".join(reply.outcomes),
+                      "Reply": reply.text, "Check": "Pass" if passed else "Fail"})
+        return reply
+
+    north = Intent(IntentKind.OUTAGE, area="NORTH")
+    east = Intent(IntentKind.OUTAGE, area="EAST")
+    bill = Intent(IntentKind.BILL)
+    reading = Intent(IntentKind.READING, reading_kwh=5500)
+    if name in {SCENARIOS[0], SCENARIOS[2], SCENARIOS[5]}:
+        exercise("Submit reading 5500", ("READING_CONFIRMATION_REQUIRED",), (reading,))
+        before_approval = reading_counts(database)
+        steps.append({"Request": "Inspect before approval", "Expected": "0 readings, 0 episodes",
+                      "Actual": f"{before_approval[0]} readings, {before_approval[1]} episodes",
+                      "Check": "Pass" if before_approval == (0, 0) else "Fail"})
+        if name == SCENARIOS[5]:
+            current = CustomerSession(database, folder, current.account, current.day, settings=active.settings)
+            sessions.append(current)
+        exercise("yes", ("READING_SUBMITTED",), approval=current.account_view().approval_target)
+        exercise("yes", ("READING_RECEIPT_FOUND",))
+        final = reading_counts(database)
+        steps.append({"Request": "Inspect after approval and repeat", "Expected": "1 reading, 1 episode",
+                      "Actual": f"{final[0]} reading, {final[1]} episode",
+                      "Check": "Pass" if final == (1, 1) else "Fail"})
+    elif name == SCENARIOS[1]:
+        exercise("Check for an outage in North.", ("TOOL_UNAVAILABLE",), (north,))
+        exercise("Check North again.", ("CIRCUIT_OPEN",), (north,))
+        exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))
+    elif name == SCENARIOS[3]:
+        exercise("Check for an outage in North and show my bill.",
+                 ("TOOL_UNAVAILABLE", "BILL_FOUND"), (north, bill))
+    elif name == SCENARIOS[4]:
+        conditional = replace(bill, when=Dependency(0, Condition.ACTIVE))
+        exercise("If East has an outage, show my bill.", ("OUTAGE_CLEAR", "CONDITION_NOT_MET"),
+                 (east, conditional))
+        exercise("If North has an outage, show my bill.", ("OUTAGE_ACTIVE", "BILL_FOUND"),
+                 (north, conditional))
+        current = CustomerSession(database, folder, current.account, current.day,
+                                  settings=active.settings, mode="baseline")
+        sessions.append(current)
+        exercise("If North has an outage, show my bill. (Static baseline)",
+                 ("OUTAGE_ACTIVE", "BASELINE_CONDITIONAL"), (north, conditional))
+    elif name == SCENARIOS[6]:
+        exercise("Remember North as my preferred outage area.", ("MEMORY_CONSENT_REQUIRED",))
+        exercise("yes", ("MEMORY_SAVED",), approval=current.account_view().approval_target)
+        exercise("Submit reading 5500", ("READING_CONFIRMATION_REQUIRED",), (reading,))
+        exercise("yes", ("READING_SUBMITTED",), approval=current.account_view().approval_target)
+        current = CustomerSession(database, folder, current.account, DEMO_DATE + timedelta(days=1),
+                                  settings=active.settings)
+        sessions.append(current)
+        exercise("What do you remember about me?", ("MEMORY_RECALL",), contains="preferred_area=NORTH")
+        exercise("What was my last service request?", ("MEMORY_RECALL",), contains="meter reading")
+        exercise("Any outage?", ("OUTAGE_ACTIVE",), (Intent(IntentKind.OUTAGE),))
+        exercise("Remember East as my preferred outage area.", ("MEMORY_CONSENT_REQUIRED",))
+        exercise("yes", ("MEMORY_SAVED",), approval=current.account_view().approval_target)
+        current = CustomerSession(database, folder, current.account, DEMO_DATE + timedelta(days=2),
+                                  settings=active.settings)
+        sessions.append(current)
+        exercise("Any outage?", ("OUTAGE_CLEAR",), (Intent(IntentKind.OUTAGE),))
+        exercise("Forget preferred area", ("MEMORY_DELETED",))
+        exercise("Any outage?", ("AREA_REQUIRED",), (Intent(IntentKind.OUTAGE),))
+    elif name == FIRST_SERVICE_SCENARIO:
+        exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))
+        for area, expected in (("NORTH", "OUTAGE_ACTIVE"), ("EAST", "OUTAGE_CLEAR"),
+                               ("SOUTH", "OUTAGE_CLEAR")):
+            exercise(f"Check for an outage in {area.title()}.", (expected,),
+                     (Intent(IntentKind.OUTAGE, area=area),))
+        exercise("Show my latest bill again.", ("BILL_FOUND",), (bill,))
+        exercise("Check for an outage in West.", ("OUTAGE_CLEAR",),
+                 (Intent(IntentKind.OUTAGE, area="WEST"),))
+    else:
+        for _ in range(20):
+            exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))
+
+    return {"name": name, "sessions": sessions, "steps": steps, "probe_done": False}
+
+
+def _tool_timeline(events: list[dict]) -> list[dict]:
+    previous = {}
+    rows = []
+    for event in events:
+        if event.get("event") not in {"decision", "tool_attempt", "tool_end", "reading_reconciliation"}:
+            continue
+        key = (event.get("session_id"), event.get("call_id"))
+        gap = None
+        if event["event"] == "tool_attempt":
+            timestamp = datetime.fromisoformat(event["ts_utc"])
+            if key in previous:
+                gap = round((timestamp - previous[key]).total_seconds() * 1000, 1)
+            previous[key] = timestamp
+        rows.append({
+            "Event": event["event"].replace("_", " "), "Turn": event.get("turn_index"),
+            "Tool": event.get("tool"), "Attempt": event.get("attempt", event.get("attempts")),
+            "Gap (ms)": gap, "Result": event.get("status", event.get("code")),
+            "Recovery probe": event.get("probe"),
+        })
+    return rows
+
+
+def _audit_view(sessions: list[CustomerSession]) -> None:
+    events = [event for session in sessions for event in load_rows(session.log)]
+    if not events:
+        st.info("Run a request to generate an audit trace.")
+        return
+    attempts = [event for event in events if event.get("event") == "tool_attempt"]
+    calls = [event for event in events if event.get("event") == "model_end"]
+    replies = [event for event in events if event.get("event") == "reply"]
+    a, b, c = st.columns(3)
+    a.metric("Backend attempts", len(attempts))
+    b.metric("Model calls", len(calls))
+    c.metric("Mean response time", f"{mean(row['latency_ms'] for row in replies):,.0f} ms" if replies else "—")
+    if attempts:
+        failures = sum(row.get("fault") == "fail" for row in attempts)
+        st.caption(f"Injected failure attempts · {failures}/{len(attempts)} ({failures / len(attempts):.1%})")
+    timeline = _tool_timeline(events)
+    if timeline:
+        st.dataframe(timeline, hide_index=True)
+    if calls:
+        st.dataframe([
+            {"Turn": row["turn_index"], "Status": row["status"], "Input tokens": row["input_tokens"],
+             "Output tokens": row["output_tokens"], "Latency (ms)": row["latency_ms"]}
+            for row in calls
+        ], hide_index=True)
+    for number, session in enumerate(sessions, 1):
+        if session.log.is_file():
+            st.download_button(f"Download audit JSONL · Session {number}", session.log.read_bytes(),
+                               file_name=session.log.name, mime="application/x-ndjson",
+                               key=f"audit-download-{session.session_id}")
+
+
+def _scenario_view(active: CustomerSession) -> None:
+    st.caption(f"Each run uses a fresh 45-account snapshot. The retry wait is "
+               f"{RETRY_DELAY_SECONDS * 1000:.0f} ms and the recovery probe becomes eligible after "
+               f"{CIRCUIT_RESET_SECONDS:.0f} seconds.")
+    name = st.selectbox("Scenario", SCENARIOS)
+    if st.button("Run scenario", type="primary"):
+        with st.spinner("Running ServiceMate on an isolated database…"):
+            st.session_state["scenario"] = _run_scenario(name, active)
+    result = st.session_state.get("scenario")
+    if result is None:
+        return
+    st.subheader(result["name"])
+    current = result["sessions"][-1]
+    if result["name"] == SCENARIOS[1] and not result["probe_done"]:
+        opened = next(row["opened_at"] for row in circuit_rows(current.database) if row["tool_name"] == "get_outage")
+        remaining = CIRCUIT_RESET_SECONDS - (
+            datetime.now(timezone.utc) - datetime.fromisoformat(opened)).total_seconds()
+        if st.button("Run recovery probe"):
+            if remaining > 0:
+                st.info(f"Wait {max(1, int(remaining + 1))} seconds before running the probe.")
+            else:
+                reply = send(current, "Check for an outage in North.", (Intent(IntentKind.OUTAGE, area="NORTH"),))
+                result["steps"].append({"Request": "Recovery probe", "Expected": "OUTAGE_ACTIVE",
+                                        "Actual": ", ".join(reply.outcomes),
+                                        "Check": "Pass" if reply.outcomes == ("OUTAGE_ACTIVE",) else "Fail"})
+                result["probe_done"] = True
+    st.dataframe(result["steps"], hide_index=True)
+    if result["name"] == FIRST_SERVICE_SCENARIO:
+        with st.expander("Compare memory history strategies", expanded=True):
+            _history_view(current, key="scenario_history")
+    circuits = circuit_rows(current.database)
+    if circuits:
+        st.write("Persisted circuit state")
+        st.dataframe(circuits, hide_index=True)
+    _audit_view(result["sessions"])
+
+
+def _history_view(session: CustomerSession, *, key: str) -> None:
+    limit = st.slider("Maximum retained turns", min_value=1, max_value=12,
+                      value=FIRST_SERVICE_WINDOW, key=f"{key}_limit")
+    windows = compare_history(session, limit)
+    st.markdown(f"**Recall question** — {FIRST_SERVICE_QUESTION}")
+    st.caption(
+        f"Live recall uses the latest {FIRST_SERVICE_WINDOW} turns. In the six-turn demo, "
+        "both strategies need all six to establish the first bill lookup. At five turns, "
+        "the later bill lookup remains visible but cannot establish what came first."
+    )
+    if not any(window.entries for window in windows.values()):
+        st.info("No recorded turns in this session.")
+        return
+
+    st.caption(f"Measure the JSON history payload with {session.settings.model}. "
+               "The count excludes the question and instructions.")
+    measurement_key = f"{key}_measurement"
+    signature = (session.session_id, session.settings, windows)
+    if st.button("Measure history input tokens", key=f"{key}_measure"):
+        try:
+            with st.spinner("Measuring history with Ollama…"):
+                tokens = {policy: window.input_tokens(session.settings) for policy, window in windows.items()}
+        except ModelError as error:
+            st.session_state.pop(measurement_key, None)
+            st.warning(str(error))
+        else:
+            st.session_state[measurement_key] = (signature, tokens)
+    measured = st.session_state.get(measurement_key)
+    tokens = measured[1] if measured and measured[0] == signature else {}
+    labels = {"recency": "Recency", "relevance": "Outage-first relevance"}
+    for column, (policy, window) in zip(st.columns(2), windows.items()):
+        column.markdown(f"**{labels[policy]}**")
+        column.write(window.first_service.replace("_", " ") if window.first_service else "Unknown")
+        if policy in tokens:
+            column.metric("History input tokens", tokens[policy])
+        column.dataframe(window.entries, hide_index=True)
+
+
+def _evaluation_view(active: CustomerSession) -> None:
+    st.subheader("Recorded prompt and model experiments")
+    rows = load_rows(ROOT / "experiments" / "task2_results.jsonl")
+    if rows:
+        categories = sorted({row["category"] for row in rows})
+        selected = st.multiselect("Case categories", categories, default=categories)
+        groups = {}
+        for row in rows:
+            if row["category"] in selected:
+                groups.setdefault(row["config"], []).append(row)
+        summaries = []
+        for config, group in sorted(groups.items()):
+            latency = [row["latency_ms"] for row in group if row.get("latency_ms") is not None]
+            tokens = [row["input_tokens"] + row["output_tokens"] for row in group
+                      if row.get("input_tokens") is not None and row.get("output_tokens") is not None]
+            summaries.append({
+                "Configuration": config, "Cases": len(group),
+                "Valid plans": f"{sum(bool(row.get('valid')) for row in group) / len(group):.0%}",
+                "Exact plans": f"{sum(bool(row.get('exact')) for row in group) / len(group):.0%}",
+                "Mean latency (ms)": round(mean(latency)) if latency else None,
+                "Mean tokens (measured cases)": round(mean(tokens)) if tokens else None,
+            })
+        st.dataframe(summaries, hide_index=True)
+    else:
+        st.info("Recorded Task 2 results are unavailable.")
+
+    with st.expander("Estimate monthly token cost from the current session"):
+        events = load_rows(active.log)
+        turns = [event for event in events if event.get("event") == "reply"]
+        calls = [event for event in events if event.get("event") == "model_end"]
+        prices = st.columns(3)
+        daily = prices[0].number_input("Requests per day", min_value=1, value=100)
+        input_price = prices[1].number_input("Input USD per 1M tokens", min_value=0.0, value=0.0)
+        output_price = prices[2].number_input("Output USD per 1M tokens", min_value=0.0, value=0.0)
+        if turns and calls and all(row["input_tokens"] is not None and row["output_tokens"] is not None
+                                   for row in calls):
+            input_tokens = sum(row["input_tokens"] for row in calls) / len(turns)
+            output_tokens = sum(row["output_tokens"] for row in calls) / len(turns)
+            monthly = daily * 30 * (input_tokens * input_price + output_tokens * output_price) / 1_000_000
+            st.metric("Estimated monthly token cost", f"${monthly:,.2f}")
+            st.caption("30 days at the measured token rate per completed turn. Local hosting costs are separate.")
+        else:
+            st.info("A session with complete model token counts is needed for this estimate.")
+
+    with st.expander("Compare memory history strategies"):
+        _history_view(active, key="active_history")
+
+    with st.expander("Assignment scenario checklist and archive"):
+        st.markdown((ROOT / "data" / "test_plan.md").read_text(encoding="utf-8").split(
+            "## Existing automated regression cases", 1
+        )[-1])
+        for name in ("full-test-run.txt", "task3-reliability.txt", "task4-memory.txt"):
+            path = ROOT / "evidence" / "final-run" / name
+            if path.is_file():
+                st.download_button(f"Download recorded {name}", path.read_bytes(), file_name=name)
+
+
+def show() -> None:
+    active = st.session_state["customer_session"]
+    st.title("Demo & Evidence")
+    _session_controls(active)
+    scenarios, trace, evaluation = st.tabs(["Scenario runner", "Current session trace", "Evaluation"])
+    with scenarios:
+        _scenario_view(active)
+    with trace:
+        _audit_view([active])
+    with evaluation:
+        _evaluation_view(active)
+
+
+if __name__ == "__main__":
+    show()

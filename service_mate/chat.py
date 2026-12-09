@@ -18,6 +18,7 @@ from .llm import (
     DEFAULT_MODEL, DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
     list_installed_models,
 )
+from .reliability import FailureSimulator
 
 
 HELP = (
@@ -36,13 +37,20 @@ def add_chat_command(commands) -> None:
         help="Ollama model tag. Omit for the terminal picker.",
     )
     chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
-    chat.add_argument("--prompt", choices=("v1", "v2"), default="v2")
+    chat.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")
     chat.add_argument("--few-shot", action="store_true")
     chat.add_argument("--temperature", type=float, default=0.0)
     chat.add_argument("--seed", type=int, default=34)
     chat.add_argument("--mode", choices=("react", "baseline"), default="react")
     chat.add_argument("--log", type=Path, default=Path("runtime/chat.jsonl"))
     chat.add_argument("--io", choices=("terminal", "jsonl"), default="terminal")
+    chat.add_argument("--failure-rate", type=float, nargs="?", const=0.20, default=0.0,
+                      help="Failure probability from 0 to 1. The flag alone uses 0.20. Off by default.")
+    chat.add_argument("--failure-seed", type=int, default=34,
+                      help="Seed for simulated backend failures. Defaults to 34.")
+    chat.add_argument("--failure-script", action="append", default=[], metavar="TOOL=STEP,STEP",
+                      help="Script backend attempts with ok, fail, or submit_reading=commit-timeout. "
+                           "Repeat for different tools.")
 
 
 def _settings(args: argparse.Namespace) -> ModelSettings:
@@ -133,6 +141,7 @@ def _loop(agent: Agent, session_id: str, *, structured: bool) -> None:
 
 def run_chat(args: argparse.Namespace) -> int:
     settings = _settings(args)
+    failures = FailureSimulator(args.failure_rate, args.failure_seed, tuple(args.failure_script))
     session_date = (
         parse_date(args.date) if args.date
         else datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
@@ -151,7 +160,7 @@ def run_chat(args: argparse.Namespace) -> int:
         with open_log(args.log) as stream:
             audit = AuditLog(stream, session_id)
             agent = Agent(connection, args.customer, session_date, interpreter, audit,
-                          mode=args.mode, session_id=session_id)
+                          mode=args.mode, session_id=session_id, failures=failures)
             if not use_menu:
                 interpreter.check_available()
             if args.io == "terminal":
@@ -160,6 +169,8 @@ def run_chat(args: argparse.Namespace) -> int:
                 "session_started", model=settings.model, prompt=settings.prompt,
                 prompt_sha256=interpreter.prompt_hash, few_shot=settings.few_shot,
                 temperature=settings.temperature, seed=settings.seed, mode=args.mode,
+                failure_rate=args.failure_rate, failure_seed=args.failure_seed,
+                failure_scripts=args.failure_script,
             )
             try:
                 _loop(agent, session_id, structured=args.io == "jsonl")

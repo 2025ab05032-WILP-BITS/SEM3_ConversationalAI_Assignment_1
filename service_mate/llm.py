@@ -82,6 +82,21 @@ def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None 
         raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama returned an invalid response.") from error
     return parsed
 
+def measure_prompt_tokens(settings: ModelSettings, prompt: str, *, timeout: float = 120) -> int:
+    """Measure a standalone prompt with the selected Ollama model."""
+    result = _request(settings.base_url, "/api/generate", timeout, {
+        "model": settings.model,
+        "prompt": prompt,
+        "raw": True,
+        "stream": False,
+        "options": {"num_predict": 1, "temperature": 0},
+    })
+    count = _metric(result, "prompt_eval_count")
+    if count is None:
+        raise ModelError("TOKEN_COUNT_UNAVAILABLE", "Ollama did not report a prompt token count.")
+    return count
+
+
 def list_installed_models(base_url: str) -> tuple[str, ...]:
     entries = _request(base_url, "/api/tags", timeout=5).get("models")
     if not isinstance(entries, list):
