@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 import unittest
 
+from experiments.run_task2 import run_case, summarize
 from service_mate.intents import PlanError, parse_plan
-from service_mate.llm import ModelSettings, OllamaInterpreter
+from service_mate.llm import ModelError, ModelResult, ModelSettings, OllamaInterpreter
 
 
 KNOWN_AREAS = frozenset({"NORTH", "EAST", "WEST", "SOUTH"})
@@ -24,6 +25,57 @@ class Task2PromptTests(unittest.TestCase):
         few = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=True))
         self.assertNotEqual(plain.prompt_hash, few.prompt_hash)
         self.assertIn("Examples of inputs", few.system)
+
+    def test_v3_few_shot_examples_match_reading_policy(self):
+        v3 = OllamaInterpreter(ModelSettings(prompt="v3", few_shot=True))
+        legacy = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=True))
+        self.assertIn('"kind": "reading_submit"', v3.system)
+        self.assertIn('"kind": "unsupported"', legacy.system)
+        self.assertIn("outage_clear", v3.system)
+
+    def test_reading_cases_have_prompt_specific_expectations(self):
+        cases = json.loads((ROOT / "experiments" / "task2_cases.json").read_text())
+        reading_cases = [case for case in cases if case["id"] in {"M02", "O03"}]
+        self.assertEqual(len(reading_cases), 2)
+        for case in reading_cases:
+            self.assertEqual(case["expected"]["intents"][0]["kind"], "unsupported")
+            self.assertEqual(case["expected_by_prompt"]["v3"]["intents"][0]["kind"], "reading_submit")
+
+    def test_malformed_fixture_is_injected_before_repair_call(self):
+        class RepairInterpreter:
+            def __init__(self):
+                self.repair_codes = []
+
+            def complete(self, text, *, repair_code, timeout):
+                self.repair_codes.append(repair_code)
+                return ModelResult('{"intents":[{"kind":"bill_lookup","args":{"bill_id":"B101"}}]}')
+
+        case = {
+            "id": "J01",
+            "category": "malformed_recovery",
+            "input": "Show bill B101.",
+            "first_output": '{"intents":[], "intents":[}',
+            "expected": {"intents": [{"kind": "bill_lookup", "args": {"bill_id": "B101"}}]},
+        }
+        interpreter = RepairInterpreter()
+        row = run_case(interpreter, case, "test-config")
+        self.assertEqual(interpreter.repair_codes, ["INVALID_JSON"])
+        self.assertEqual(row["repair_count"], 1)
+        self.assertTrue(row["exact"])
+        self.assertEqual(row["outcome"], "exact")
+
+    def test_timeout_is_separate_from_invalid_and_incorrect_outputs(self):
+        class TimeoutInterpreter:
+            def complete(self, text, *, repair_code, timeout):
+                raise ModelError("TIMEOUT", "timed out")
+
+        case = {"id": "N01", "category": "normal", "input": "Show my latest bill.",
+                "expected": {"intents": [{"kind": "bill_lookup", "args": {}}]}}
+        row = run_case(TimeoutInterpreter(), case, "test-config")
+        self.assertEqual(row["outcome"], "timeout")
+        counts = summarize([row])["test-config"]["outcomes"]
+        self.assertEqual(counts["timeout"], 1)
+        self.assertEqual(counts["valid_incorrect"], 0)
 
     def test_fixed_task2_matrix_has_required_categories(self):
         cases = json.loads((ROOT / "experiments" / "task2_cases.json").read_text())
