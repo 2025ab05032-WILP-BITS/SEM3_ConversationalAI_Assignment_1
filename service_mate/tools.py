@@ -3,6 +3,7 @@
 from datetime import date
 import sqlite3
 from dataclasses import dataclass
+from typing import Callable
 from uuid import uuid4
 import re
 
@@ -97,6 +98,7 @@ def prepare_reading(
     value_kwh: int,
     reading_date: date | None = None,
     *, revisit_existing: bool = False,
+    read_existing_receipt: Callable[[str], ToolResult] | None = None,
 ) -> ToolResult:
     customer = normalize_code(customer_id)
     row = connection.execute(
@@ -136,7 +138,10 @@ def prepare_reading(
     ).fetchone()
     if existing is not None:
         if revisit_existing and existing["state"] == "COMMITTED" and existing["value_kwh"] == value_kwh:
-            return get_reading_receipt(connection, customer, existing["operation_id"])
+            operation_id = existing["operation_id"]
+            if read_existing_receipt is not None:
+                return read_existing_receipt(operation_id)
+            return get_reading_receipt(connection, customer, operation_id)
         if not revisit_existing or existing["state"] != "CANCELED":
             return ToolResult(Outcome.READING_CONFLICT)
 

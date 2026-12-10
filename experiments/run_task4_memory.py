@@ -13,9 +13,9 @@ from uuid import uuid4
 from service_mate.audit import open_log
 from service_mate.db import initialize_db
 from service_mate.intents import Intent, IntentKind
-from service_mate.llm import DEFAULT_URL, ModelSettings
+from service_mate.llm import DEFAULT_URL, ModelSettings, resolve_default_model
 from service_mate.memory import FIRST_SERVICE_WINDOW
-from ui.backend import DEFAULT_UI_MODEL, DEMO_DATE, CustomerSession, compare_history, measure_history
+from ui.backend import DEMO_DATE, CustomerSession, compare_history, measure_history
 
 
 P04_STEPS = (
@@ -64,7 +64,7 @@ def run(settings: ModelSettings, folder: Path):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default=os.environ.get("SERVICEMATE_UI_MODEL", DEFAULT_UI_MODEL))
+    parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--base-url", default=os.environ.get("SERVICEMATE_OLLAMA_URL", DEFAULT_URL))
     parser.add_argument("--output", type=Path, help="Append JSONL here. Defaults to standard output.")
     args = parser.parse_args()

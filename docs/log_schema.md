@@ -1,0 +1,28 @@
+# ServiceMate audit log schema
+
+Each JSONL event has `schema_version`, `event_id` (session ID plus event sequence), `ts_utc` (UTC timestamp), `session_id` (opaque identifier), `event` (type), and `turn_index` (one-based index, or null for session-level events). IDs used to join events are scoped to the audit file and session. Audit records carry codes, settings and counts. Customer text, model text, customer names, raw customer IDs and preference values are excluded.
+
+| Event | Fields in addition to the common fields |
+| --- | --- |
+| `session_started` | `customer_ref` is the first 12 hex digits of SHA-256 over `servicemate:` plus the normalized customer ID. `session_date` is the simulated YYYY-MM-DD date. Depending on the entry point, configuration fields are `source`, `interpreter`, `mode`, `model`, `prompt` (version), `prompt_sha256`, `few_shot`, `temperature`, `seed`, `failure_rate`, `failure_seed`, and `failure_scripts`. |
+| `session_ended` | Ends a process or interactive session. The common turn index identifies the last turn. |
+| `turn_start` | Marks the start of an agent turn. `source` is optional. |
+| `model_start` | `call_id` pairs with `model_end`. `attempt` counts interpretation attempts, `input_chars` is the input length, and optional `purpose` identifies conversation routing. |
+| `model_end` | `call_id`, `status` (validation or provider code), `input_tokens`, `output_tokens`, and `latency_ms` for the interpretation attempt. Provider timing fields in nanoseconds are `total_duration_ns`, `load_duration_ns`, `prompt_eval_duration_ns`, and `eval_duration_ns`. Optional `prompt_parts` contains component token counts and `trimmed_parts` lists eviction counts and original turn or tool-output indices. |
+| `llm_call` | `call_id` identifies one physical generation HTTP request. `parent_call_id` links to the model attempt. `purpose` is `interpret` (including routing), `repair`, or `token_count`. `model`, `prompt_version`, and `prompt_sha256` identify the model and rules. `temperature`, `seed`, `num_ctx`, and `num_predict` reflect options sent to the provider. `input_tokens` and `output_tokens` are provider counts. Provider durations use the same nanosecond fields as `model_end`. `latency_ms` is elapsed wall time, `status` is `ok` or a provider error code, and `done_reason` is a recognized provider reason. Unreported metrics and unspecified options are null. |
+| `decision` | `code` describes a routing or action decision. Optional `action_index` identifies the plan step and `intents` lists intent kinds. |
+| `tool_start` | `tool` and `call_id` identify a logical invocation. Legacy review events may omit the ID. |
+| `tool_attempt` | `tool`, `call_id`, `attempt` (one-based within the invocation), `status` (`SUCCESS`, `FAILED`, `RECOVERED`, or `RECONCILIATION_FAILED`), `probe` (circuit probe), `fault` (simulated fault, if any), and `error` (exception type, if any). |
+| `tool_end` | `tool`, `call_id`, `code` (business or service result), `attempts`, `latency_ms`, and `model_tokens` (zero). Direct calls include `status`; legacy review events may provide only `tool` and `code`. A blocked invocation has zero attempts and code `CIRCUIT_OPEN`. |
+| `circuit_opened` | `tool` and `call_id` identify the invocation that opened or reopened the circuit. |
+| `reading_reconciliation` | `code` is the receipt lookup outcome used to reconcile a timed-out write. |
+| `reply` | `outcome_codes` are the ordered codes surfaced by the turn, and `latency_ms` is elapsed wall time when available. |
+
+## Metrics
+
+Run `python -m experiments.log_metrics runtime/chat.jsonl --out runtime/chat-metrics.json`.
+
+- Group `llm_call` rows by file, session and turn. Count calls by purpose and sum observed input and output tokens. Missing token readings are counted separately. The parent `model_end` may contain the same token counts as its chat request.
+- Compute nearest-rank p50 and p95 from `reply.latency_ms` for completed turns and `llm_call.latency_ms` for physical model requests. Empty samples produce null percentiles.
+- Count physical `tool_attempt` rows per tool, then add any remaining attempts from each `tool_end`. Legacy review ends represent one attempt each. Count non-successful `tool_attempt` statuses, including a timeout recovered from the ledger, and direct failures from `tool_end`. Count later attempts as retries, `circuit_opened` events as openings, and `CIRCUIT_OPEN` results as blocked invocations.
+- Count each entry in `reply.outcome_codes` once per occurrence.

@@ -129,6 +129,7 @@ class ReliabilityController:
         self, tool_name: str, operation: Callable[[], object], *,
         on_attempt: Callable[[ToolAttempt], None] | None = None,
         recover_timeout: Callable[[], object | None] | None = None,
+        on_circuit_open: Callable[[], None] | None = None,
     ) -> ReliabilityResult:
         """Retry backend failures and reconcile a timed-out write before retrying it."""
         row = self._row(tool_name)
@@ -179,6 +180,8 @@ class ReliabilityController:
                 return ReliabilityResult(value, attempt)
 
             failures = self._record_failure(tool_name)
+            if failures >= MAX_FAILURES and on_circuit_open is not None:
+                on_circuit_open()
             if attempt == limit or failures >= MAX_FAILURES or status == "RECONCILIATION_FAILED":
                 break
             time.sleep(RETRY_DELAY_SECONDS)

@@ -1,5 +1,6 @@
 """A bounded, read-only turn loop driven by actual tool observations."""
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import date
 import json
@@ -15,7 +16,7 @@ from .bill_review import (
 )
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
-from .llm import Interpreter, ModelError, ModelResult
+from .llm import Interpreter, ModelError, ModelResult, OllamaInterpreter
 from .memory import MemoryStore, recall_first_service
 from .replies import display
 from .reliability import CircuitOpenError, FailureSimulator, ReliabilityController, ToolAttempt
@@ -161,11 +162,7 @@ class Agent:
                         + pending_plan.intents[index + 1:]
                     )
                     return self._execute(pending_plan, deadline)
-                result = prepare_reading(
-                    self.connection, self.customer_id, None,
-                    self.session_date, value, self.session_date,
-                    revisit_existing=self.revisit_existing_readings,
-                )
+                result = self._prepare_reading(None, value, self.session_date)
                 code = result.code.value
                 if result.code is Outcome.READING_CONFIRMATION_REQUIRED:
                     pending = result.data
@@ -181,7 +178,7 @@ class Agent:
 
         if text.casefold() == "/cancel" and not self.reviews.pending:
             if self.pending_reading_operation is not None:
-                cancel_reading(self.connection, self.pending_reading_operation)
+                self._cancel_reading()
                 self.pending_reading_operation = None
             self.pending = None
             return Reply("Cleared any pending lookup or reading.", ("LOOKUP_CANCELED",))
@@ -205,7 +202,7 @@ class Agent:
                 return Reply(f"{result.text}\n{tail.text}", result.outcomes + tail.outcomes,
                              result.steps + tail.steps)
             if normalized == "no":
-                canceled = cancel_reading(self.connection, self.pending_reading_operation)
+                canceled = self._cancel_reading()
                 self.pending_reading_operation = None
                 self.pending = None
                 if canceled:
@@ -371,6 +368,11 @@ class Agent:
         meter_codes = {match.group().upper() for match in RR_CODE.finditer(text)}
         return bool(account_codes - {self.customer_id} or meter_codes - {self.meter_id})
 
+    def _audit_model_calls(self, call_id: str):
+        if isinstance(self.interpreter, OllamaInterpreter):
+            return self.interpreter.audit_calls(call_id, lambda event: self._emit("llm_call", **event))
+        return nullcontext()
+
     def _classify_conversation(self, text: str, deadline: float) -> str | None:
         classify = getattr(self.interpreter, "classify_conversation", None)
         remaining = deadline - monotonic()
@@ -380,7 +382,8 @@ class Agent:
         self._emit("model_start", call_id=call_id, attempt=1, input_chars=len(text), purpose="conversation_routing")
         start = monotonic()
         try:
-            result = classify(text, review_stage=self.reviews.stage, timeout=remaining)
+            with self._audit_model_calls(call_id):
+                result = classify(text, review_stage=self.reviews.stage, timeout=remaining)
         except ModelError as error:
             self._record_model_end(call_id, error.code, start)
             return None
@@ -446,22 +449,23 @@ class Agent:
             self._emit("model_start", call_id=call_id, attempt=attempt, input_chars=len(text))
             start = monotonic()
             try:
-                contextual = getattr(type(self.interpreter), "complete_with_context", None)
-                if contextual is not None:
-                    preferences = dict(self.connection.execute(
-                        "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
-                        (self.customer_id,),
-                    ).fetchall())
-                    result = contextual(self.interpreter,
-                        text, repair_code=repair_code, timeout=remaining,
-                        context={
-                            "history": self.memory.short_history(),
-                            "saved_preferences": preferences,
-                            "tool_outputs": self.tool_outputs[-8:],
-                        },
-                    )
-                else:
-                    result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
+                with self._audit_model_calls(call_id):
+                    contextual = getattr(type(self.interpreter), "complete_with_context", None)
+                    if contextual is not None:
+                        preferences = dict(self.connection.execute(
+                            "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
+                            (self.customer_id,),
+                        ).fetchall())
+                        result = contextual(self.interpreter,
+                            text, repair_code=repair_code, timeout=remaining,
+                            context={
+                                "history": self.memory.short_history(),
+                                "saved_preferences": preferences,
+                                "tool_outputs": self.tool_outputs[-8:],
+                            },
+                        )
+                    else:
+                        result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
             except ModelError as error:
                 self._record_model_end(call_id, error.code, start)
                 if outage_fallback is not None:
@@ -524,11 +528,7 @@ class Agent:
                 self.awaiting_reading_value = True
                 return True, ReplyStep("READING_VALUE_REQUIRED", "What meter reading in kWh should I submit?")
             day = parse_date(intent.reading_date) if intent.reading_date else self.session_date
-            result = prepare_reading(
-                self.connection, self.customer_id, intent.meter_id,
-                self.session_date, intent.reading_kwh, day,
-                revisit_existing=self.revisit_existing_readings,
-            )
+            result = self._prepare_reading(intent.meter_id, intent.reading_kwh, day)
             code = result.code.value
             if result.code is Outcome.READING_CONFIRMATION_REQUIRED:
                 pending = result.data
@@ -572,7 +572,7 @@ class Agent:
 
         def recover_timeout() -> ToolResult | None:
             self.connection.rollback()
-            receipt = get_reading_receipt(self.connection, self.customer_id, operation_id)
+            receipt = self._logged_receipt(operation_id)
             self._emit("reading_reconciliation", code=receipt.code.value)
             if receipt.code is Outcome.READING_RECEIPT_FOUND:
                 return replace(receipt, code=Outcome.READING_SUBMITTED)
@@ -597,6 +597,41 @@ class Agent:
             message = "The reading could not be submitted. No change was confirmed."
         return Reply(message, (code,), (ReplyStep(code, message, result.data),))
 
+    def _log_tool(self, tool, operation, describe):
+        call_id = uuid4().hex
+        start = monotonic()
+        code, status = "TOOL_UNAVAILABLE", "FAILED"
+        self._emit("tool_start", call_id=call_id, tool=tool)
+        try:
+            result = operation()
+            code, status = describe(result), "SUCCESS"
+            return result
+        finally:
+            self._emit("tool_end", call_id=call_id, tool=tool, code=code, status=status,
+                       attempts=1, latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
+
+    def _logged_receipt(self, operation_id):
+        return self._log_tool(
+            "get_reading_receipt", lambda: get_reading_receipt(self.connection, self.customer_id, operation_id),
+            lambda result: result.code.value,
+        )
+
+    def _prepare_reading(self, meter_id, value, day):
+        return self._log_tool(
+            "prepare_reading",
+            lambda: prepare_reading(
+                self.connection, self.customer_id, meter_id, self.session_date, value, day,
+                revisit_existing=self.revisit_existing_readings, read_existing_receipt=self._logged_receipt,
+            ),
+            lambda result: result.code.value,
+        )
+
+    def _cancel_reading(self):
+        return self._log_tool(
+            "cancel_reading", lambda: cancel_reading(self.connection, self.pending_reading_operation),
+            lambda canceled: "READING_CANCELED" if canceled else "READING_CONFLICT",
+        )
+
     def _run_tool(
         self, tool: str, index: int, operation: Callable[[], ToolResult], *,
         failure_code: str, recover_timeout: Callable[[], ToolResult | None] | None = None,
@@ -614,7 +649,8 @@ class Agent:
 
         try:
             call = self.reliability.call(tool, operation, on_attempt=record_attempt,
-                                         recover_timeout=recover_timeout)
+                                         recover_timeout=recover_timeout,
+                                         on_circuit_open=lambda: self._emit("circuit_opened", call_id=call_id, tool=tool))
             result = call.value
             code = result.code.value
         except CircuitOpenError:

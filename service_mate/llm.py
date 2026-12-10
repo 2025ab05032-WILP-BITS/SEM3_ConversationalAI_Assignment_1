@@ -1,11 +1,16 @@
 """Ollama HTTP client for read-only intent interpretation."""
 
-from dataclasses import dataclass
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
-from typing import Protocol
+from time import monotonic
+from typing import Callable, Protocol
+from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -15,6 +20,13 @@ DEFAULT_MODEL = "qwen2.5:3b"
 DEFAULT_URL = "http://127.0.0.1:11434"
 MAX_RESPONSE_BYTES = 128 * 1024
 MODEL_TAG = re.compile(r"[A-Za-z0-9_.:/-]{1,150}")
+
+
+LLMCallHandler = Callable[[dict], None]
+
+
+def resolve_default_model() -> str:
+    return os.environ.get("SERVICEMATE_MODEL") or DEFAULT_MODEL
 
 
 @dataclass(frozen=True)
@@ -50,7 +62,7 @@ def _metric(payload: dict, key: str) -> int | None:
 
 @dataclass(frozen=True)
 class ModelSettings:
-    model: str = DEFAULT_MODEL
+    model: str = field(default_factory=resolve_default_model)
     base_url: str = DEFAULT_URL
     prompt: str = "v2"
     few_shot: bool = False
@@ -111,19 +123,59 @@ def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None 
         raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama returned an invalid response.") from error
     return parsed
 
-def measure_prompt_tokens(settings: ModelSettings, prompt: str, *, timeout: float = 120) -> int:
+def _generation(settings: ModelSettings, endpoint: str, timeout: float, payload: dict, *,
+                purpose: str, prompt_hash: str | None, parent_call_id: str | None,
+                on_llm_call: LLMCallHandler | None) -> dict:
+    options = payload["options"]
+    started = monotonic()
+    response: dict = {}
+    status = "REQUEST_ERROR"
+    try:
+        response = _request(settings.base_url, endpoint, timeout, payload)
+        if purpose == "token_count":
+            if _metric(response, "prompt_eval_count") is None:
+                raise ModelError("TOKEN_COUNT_UNAVAILABLE", "Ollama did not report a prompt token count.")
+        else:
+            message = response.get("message")
+            if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama did not return model text.")
+        status = "ok"
+        return response
+    except ModelError as error:
+        status = error.code
+        raise
+    finally:
+        if on_llm_call is not None:
+            reason = response.get("done_reason")
+            on_llm_call({
+                "call_id": uuid4().hex, "parent_call_id": parent_call_id,
+                "purpose": purpose, "model": settings.model,
+                "prompt_version": settings.prompt, "prompt_sha256": prompt_hash,
+                "temperature": options.get("temperature"), "seed": options.get("seed"),
+                "num_ctx": options.get("num_ctx"), "num_predict": options["num_predict"],
+                "input_tokens": _metric(response, "prompt_eval_count"),
+                "output_tokens": _metric(response, "eval_count"),
+                "total_duration_ns": _metric(response, "total_duration"),
+                "load_duration_ns": _metric(response, "load_duration"),
+                "prompt_eval_duration_ns": _metric(response, "prompt_eval_duration"),
+                "eval_duration_ns": _metric(response, "eval_duration"),
+                "latency_ms": round((monotonic() - started) * 1000, 3),
+                "status": status, "done_reason": reason if reason in ("stop", "length", "load", "unload") else None,
+            })
+
+
+def measure_prompt_tokens(settings: ModelSettings, prompt: str, *, timeout: float = 120,
+                          prompt_hash: str | None = None, parent_call_id: str | None = None,
+                          on_llm_call: LLMCallHandler | None = None) -> int:
     """Measure a standalone prompt with the selected Ollama model."""
-    result = _request(settings.base_url, "/api/generate", timeout, {
+    result = _generation(settings, "/api/generate", timeout, {
         "model": settings.model,
         "prompt": prompt,
         "raw": True,
         "stream": False,
         "options": {"num_predict": 1, "temperature": 0},
-    })
-    count = _metric(result, "prompt_eval_count")
-    if count is None:
-        raise ModelError("TOKEN_COUNT_UNAVAILABLE", "Ollama did not report a prompt token count.")
-    return count
+    }, purpose="token_count", prompt_hash=prompt_hash, parent_call_id=parent_call_id, on_llm_call=on_llm_call)
+    return result["prompt_eval_count"]
 
 
 def list_installed_models(base_url: str) -> tuple[str, ...]:
@@ -140,14 +192,33 @@ def list_installed_models(base_url: str) -> tuple[str, ...]:
 
 
 class OllamaInterpreter:
-    def __init__(self, settings: ModelSettings):
+    def __init__(self, settings: ModelSettings, on_llm_call: LLMCallHandler | None = None):
         self.settings = settings
+        self.on_llm_call = on_llm_call
+        self._audit_context = ContextVar("ollama_audit_context", default=(None, None))
         self.system = (PROMPTS / f"system_{settings.prompt}.txt").read_text(encoding="utf-8").strip()
         if settings.few_shot:
             examples_file = "few_shot_examples.json" if settings.prompt == "v3" else "few_shot_examples_v1v2.json"
             examples = (PROMPTS / examples_file).read_text(encoding="utf-8")
             self.system += "\n\nExamples of inputs and corresponding plans:\n" + examples
         self.prompt_hash = sha256(self.system.encode("utf-8")).hexdigest()
+
+    @contextmanager
+    def audit_calls(self, parent_call_id: str, handler: LLMCallHandler):
+        def publish(event):
+            handler(event)
+            if self.on_llm_call is not None:
+                self.on_llm_call(event)
+
+        scope = self._audit_context.set((parent_call_id, publish))
+        try:
+            yield
+        finally:
+            self._audit_context.reset(scope)
+
+    def _request_audit(self):
+        parent, handler = self._audit_context.get()
+        return {"parent_call_id": parent, "on_llm_call": handler or self.on_llm_call}
 
     def check_available(self) -> None:
         target = self.settings.model
@@ -165,7 +236,7 @@ class OllamaInterpreter:
                            "Return one valid JSON plan using only grounded fields.",
             })
         messages.append({"role": "user", "content": text})
-        return self._complete_chat(messages, timeout)
+        return self._complete_chat(messages, timeout, purpose="repair" if repair_code else "interpret")
 
     def classify_conversation(self, text: str, *, review_stage: str | None, timeout: float) -> ModelResult:
         """Classify a typed message without granting authority to change stored data."""
@@ -184,10 +255,11 @@ class OllamaInterpreter:
         return self._complete_chat([
             {"role": "system", "content": system},
             {"role": "user", "content": text},
-        ], timeout)
+        ], timeout, purpose="interpret", prompt_hash=sha256(system.encode("utf-8")).hexdigest())
 
-    def _complete_chat(self, messages: list[dict[str, str]], timeout: float) -> ModelResult:
-        result = _request(self.settings.base_url, "/api/chat", timeout, {
+    def _complete_chat(self, messages: list[dict[str, str]], timeout: float, *,
+                       purpose: str, prompt_hash: str | None = None) -> ModelResult:
+        result = _generation(self.settings, "/api/chat", timeout, {
             "model": self.settings.model,
             "messages": messages,
             "stream": False,
@@ -198,12 +270,10 @@ class OllamaInterpreter:
                 "temperature": self.settings.temperature,
                 "seed": self.settings.seed,
             },
-        })
-        message = result.get("message")
-        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-            raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama did not return model text.")
+        }, purpose=purpose, prompt_hash=prompt_hash or self.prompt_hash,
+            **self._request_audit())
         return ModelResult(
-            content=message["content"],
+            content=result["message"]["content"],
             input_tokens=_metric(result, "prompt_eval_count"),
             output_tokens=_metric(result, "eval_count"),
             total_duration_ns=_metric(result, "total_duration"),
@@ -216,7 +286,16 @@ class OllamaInterpreter:
     def complete_with_context(self, text: str, *, repair_code: str | None, timeout: float,
                               context: dict) -> ModelResult:
         """Assemble and measure every prompt part, trimming optional context oldest-first."""
-        system_tokens = measure_prompt_tokens(self.settings, self.system, timeout=timeout)
+        audit = self._request_audit()
+        if audit["on_llm_call"] is None:
+            audit = {}
+        else:
+            audit["prompt_hash"] = self.prompt_hash
+
+        def measure(value):
+            return measure_prompt_tokens(self.settings, value, timeout=timeout, **audit)
+
+        system_tokens = measure(self.system)
         parts = {
             "history": context.get("history", []),
             "saved_preferences": context.get("saved_preferences", {}),
@@ -226,18 +305,13 @@ class OllamaInterpreter:
         }
         counts = {}
         for name, value in parts.items():
-            counts[name] = measure_prompt_tokens(
-                self.settings, json.dumps(value, ensure_ascii=False, separators=(",", ":")), timeout=timeout,
-            )
+            counts[name] = measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
         # Component counts include the serialized keys; reserve additional framing for the JSON wrapper.
         framing_reserve = 64  # Allow for provider chat-role and JSON framing tokens.
         prompt_budget = self.settings.context_tokens - self.settings.reply_tokens - system_tokens - framing_reserve
-        kept, dropped = trim_prompt_parts(parts, lambda value: measure_prompt_tokens(
-            self.settings, value, timeout=timeout,
-        ), prompt_budget)
+        kept, dropped = trim_prompt_parts(parts, measure, prompt_budget)
         final_counts = {
-            name: measure_prompt_tokens(self.settings,
-                json.dumps(value, ensure_ascii=False, separators=(",", ":")), timeout=timeout)
+            name: measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
             for name, value in kept.items()
         }
         user_prompt = json.dumps({key: value for key, value in kept.items()
@@ -250,29 +324,9 @@ class OllamaInterpreter:
             messages.append({"role": "system", "content":
                              f"Previous plan rejected with {repair_code}. Return a corrected JSON plan."})
         messages.append({"role": "user", "content": text})
-        result = _request(self.settings.base_url, "/api/chat", timeout, {
-            "model": self.settings.model,
-            "messages": messages,
-            "stream": False,
-            "format": "json",
-            "options": {
-                "num_ctx": self.settings.context_tokens,
-                "num_predict": self.settings.reply_tokens,
-                "temperature": self.settings.temperature,
-                "seed": self.settings.seed,
-            },
-        })
-        message = result.get("message")
-        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-            raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama did not return model text.")
-        return ModelResult(
-            content=message["content"], input_tokens=_metric(result, "prompt_eval_count"),
-            output_tokens=_metric(result, "eval_count"),
-            total_duration_ns=_metric(result, "total_duration"),
-            load_duration_ns=_metric(result, "load_duration"),
-            prompt_eval_duration_ns=_metric(result, "prompt_eval_duration"),
-            eval_duration_ns=_metric(result, "eval_duration"),
-            truncated=result.get("done_reason") == "length",
+        result = self._complete_chat(messages, timeout, purpose="repair" if repair_code else "interpret")
+        return replace(
+            result,
             prompt_parts={**final_counts, "system_rules": system_tokens,
                           **{f"{name}_before_trim": count for name, count in counts.items()}},
             trimmed_parts={

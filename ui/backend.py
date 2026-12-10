@@ -10,12 +10,14 @@ from typing import Callable
 from uuid import uuid4
 
 from service_mate.agent import Agent, PendingPlan, Reply
-from service_mate.audit import AuditLog, open_log
+from service_mate.audit import AuditLog, customer_reference, open_log
 from service_mate.billing_import import import_billing
 from service_mate.bill_review import AFFIRMATIVE, NEGATIVE, BillReview, BillReviewFlow, list_bill_reviews, review_choice
 from service_mate.db import DatabaseError, open_db, write_database
 from service_mate.intents import Intent
-from service_mate.llm import DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens
+from service_mate.llm import (
+    DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens, resolve_default_model,
+)
 from service_mate.memory import FIRST_SERVICE_QUESTION, HISTORY_POLICIES, MemoryStore, recall_first_service
 from service_mate.reliability import FailureSimulator
 from service_mate.tools import ReadingReceipt
@@ -25,7 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PRESENT_DATE = date(2026, 11, 20)
 DEMO_DATE = date(2026, 11, 21)
 DEMO_ACCOUNT = "2453076000"
-DEFAULT_UI_MODEL = "llama3.2:3b"
 
 
 def runtime_root() -> Path:
@@ -104,7 +105,7 @@ class CustomerSession:
     account: str
     day: date = DEMO_DATE
     settings: ModelSettings = field(default_factory=lambda: ModelSettings(
-        model=os.environ.get("SERVICEMATE_UI_MODEL", DEFAULT_UI_MODEL),
+        model=os.environ.get("SERVICEMATE_UI_MODEL") or resolve_default_model(),
         base_url=os.environ.get("SERVICEMATE_OLLAMA_URL", DEFAULT_URL),
         prompt="v3",
     ))
@@ -171,6 +172,7 @@ class CustomerSession:
             model = OllamaInterpreter(self.settings)
             if self._event_index == 0:
                 audit.emit("session_started", source="streamlit", session_date=self.day.isoformat(),
+                           customer_ref=customer_reference(self.account.strip().upper()),
                            mode=self.mode, model=self.settings.model, prompt=self.settings.prompt,
                            prompt_sha256=model.prompt_hash, temperature=self.settings.temperature,
                            seed=self.settings.seed, few_shot=self.settings.few_shot,

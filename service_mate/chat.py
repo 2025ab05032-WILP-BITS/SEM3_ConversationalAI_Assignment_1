@@ -11,12 +11,12 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .agent import Agent, Reply
-from .audit import AuditLog, open_log
+from .audit import AuditLog, customer_reference, open_log
 from .contracts import parse_date
 from .db import open_db, write_database
 from .llm import (
-    DEFAULT_MODEL, DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
-    list_installed_models,
+    DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
+    list_installed_models, resolve_default_model,
 )
 from .reliability import FailureSimulator
 
@@ -62,7 +62,7 @@ def add_chat_command(commands) -> None:
 
 
 def _settings(args: argparse.Namespace) -> ModelSettings:
-    model = DEFAULT_MODEL if args.model is None else args.model
+    model = resolve_default_model() if args.model is None else args.model
     if not MODEL_TAG.fullmatch(model):
         raise ValueError("Invalid Ollama model tag.")
     url = urlsplit(args.ollama_url)
@@ -82,7 +82,7 @@ def _choose_model(settings: ModelSettings) -> str | None:
     if not models:
         raise ModelError(
             "NO_MODELS",
-            f"Ollama has no installed models. Run 'ollama pull {DEFAULT_MODEL}' to add one.",
+            f"Ollama has no installed models. Run 'ollama pull {settings.model}' to add one.",
         )
 
     choices = {str(index): name for index, name in enumerate(models, start=1)}
@@ -175,7 +175,8 @@ def run_chat(args: argparse.Namespace) -> int:
             if args.io == "terminal":
                 print("Using direct commands." if args.offline else f"Using Ollama model {settings.model}.")
             audit.emit(
-                "session_started", model=None if args.offline else settings.model, prompt=settings.prompt,
+                "session_started", customer_ref=customer_reference(agent.customer_id),
+                session_date=session_date.isoformat(), model=None if args.offline else settings.model, prompt=settings.prompt,
                 prompt_sha256=None if args.offline else interpreter.prompt_hash, few_shot=settings.few_shot,
                 temperature=settings.temperature, seed=settings.seed, mode=args.mode,
                 failure_rate=args.failure_rate, failure_seed=args.failure_seed,

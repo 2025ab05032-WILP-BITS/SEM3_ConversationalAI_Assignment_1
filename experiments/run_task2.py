@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from service_mate.intents import PlanError, parse_plan
-from service_mate.llm import ModelError, ModelSettings, OllamaInterpreter
+from service_mate.llm import ModelError, ModelSettings, OllamaInterpreter, resolve_default_model
 
 
 CASES = ROOT / "experiments" / "task2_cases.json"
@@ -190,7 +190,7 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="qwen3:4b")
+    parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=30)

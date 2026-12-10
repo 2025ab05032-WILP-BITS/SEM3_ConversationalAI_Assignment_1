@@ -1,9 +1,14 @@
 """Append structured audit events without recording customer input or model text."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 from typing import TextIO
+
+
+def customer_reference(customer_id: str) -> str:
+    return sha256(f"servicemate:{customer_id}".encode("utf-8")).hexdigest()[:12]
 
 
 class AuditLog:

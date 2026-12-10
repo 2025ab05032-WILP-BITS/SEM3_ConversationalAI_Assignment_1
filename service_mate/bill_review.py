@@ -6,9 +6,10 @@ from datetime import date
 from pathlib import Path
 import re
 import sqlite3
+from time import monotonic
 from uuid import uuid4
 
-from .audit import AuditLog, open_log
+from .audit import AuditLog, customer_reference, open_log
 from .contracts import Bill, normalize_code, parse_period
 from .db import DatabaseError, open_db, write_database
 from .tools import get_bill
@@ -149,6 +150,19 @@ def review_choice(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
+def _trace_tool(trace, tool):
+    call_id = uuid4().hex
+    started = monotonic()
+    trace("tool_start", tool=tool, call_id=call_id)
+
+    def finish(code):
+        trace("tool_end", tool=tool, call_id=call_id, code=code, attempts=1, model_tokens=0,
+              status="FAILED" if code == "TOOL_UNAVAILABLE" else "SUCCESS",
+              latency_ms=round((monotonic() - started) * 1000, 3))
+
+    return finish
+
+
 @dataclass
 class BillReviewFlow:
     """The structured context for a single customer's chat."""
@@ -225,11 +239,11 @@ class BillReviewFlow:
             return "REVIEW_SERVICE_UNAVAILABLE", "I couldn’t verify the result. Check your request status before trying again."
 
     def _status(self, connection, customer, reference, latest, trace):
-        trace("tool_start", tool="get_bill_review")
+        finish = _trace_tool(trace, "get_bill_review")
         try:
             reviews = list_bill_reviews(connection, customer, reference)
         except sqlite3.Error:
-            trace("tool_end", tool="get_bill_review", code="TOOL_UNAVAILABLE")
+            finish("TOOL_UNAVAILABLE")
             raise
         if not reviews:
             code = "REVIEW_NOT_FOUND"
@@ -248,7 +262,7 @@ class BillReviewFlow:
                 "IN_REVIEW": f"**{review.reference}** is being reviewed.",
                 "CLOSED": f"**{review.reference}** is closed.",
             }[review.status]
-        trace("tool_end", tool="get_bill_review", code=code)
+        finish(code)
         return code, message
 
     def _start(self, text, connection, customer, day, trace, *, bill_hint=None):
@@ -265,13 +279,13 @@ class BillReviewFlow:
             if not (explicit or BILL_TOPIC.search(text)):
                 self.pending_issue = text
                 return "BILL_PERIOD_REQUIRED", "Which bill should I review? Try “My November bill is missing 42 units.”"
-            trace("tool_start", tool="get_bill")
+            finish = _trace_tool(trace, "get_bill")
             try:
                 result = get_bill(connection, customer, day, period=period, bill_id=bill_id[0] if bill_id else None)
             except sqlite3.Error:
-                trace("tool_end", tool="get_bill", code="TOOL_UNAVAILABLE")
+                finish("TOOL_UNAVAILABLE")
                 raise
-            trace("tool_end", tool="get_bill", code=result.code.value)
+            finish(result.code.value)
             bill = result.data
         if bill is None:
             self.last_bill = None
@@ -331,20 +345,20 @@ class BillReviewFlow:
         return self._question(draft)
 
     def _submit(self, draft, connection, customer, day, trace):
-        trace("tool_start", tool="file_bill_review")
+        finish = _trace_tool(trace, "file_bill_review")
         try:
             review, created = _file_review(connection, customer, draft, day)
         except sqlite3.Error:
-            trace("tool_end", tool="file_bill_review", code="TOOL_UNAVAILABLE")
+            finish("TOOL_UNAVAILABLE")
             raise
         self.draft = None
         if review is None:
-            trace("tool_end", tool="file_bill_review", code="BILL_NOT_FOUND")
+            finish("BILL_NOT_FOUND")
             return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Please start a new review."
         self.last_reference = review.id
         self.last_submission = review
         code = "REVIEW_FILED" if created else "REVIEW_ALREADY_FILED"
-        trace("tool_end", tool="file_bill_review", code=code)
+        finish(code)
         if created:
             return code, f"Submitted as **{review.reference}**. It’s open for review."
         return code, f"**{review.reference}** was already filed for this bill and issue."
@@ -408,9 +422,13 @@ class BillReviewConversation(BillReviewFlow):
                 def trace(event, **fields):
                     audit.emit(event, turn_index=self.turn_index, **fields)
 
+                if self.event_index == 0:
+                    audit.emit("session_started", source="bill_review", session_date=self.day.isoformat(),
+                               customer_ref=customer_reference(self.store.customer))
+                started = monotonic()
                 trace("turn_start", source="bill_review")
                 code, message = self.respond(text, connection, self.store.customer, self.day, trace)
-                trace("reply", outcome_codes=(code,))
+                trace("reply", outcome_codes=(code,), latency_ms=round((monotonic() - started) * 1000, 3))
                 self.event_index = audit.event_index
                 return message
         except (DatabaseError, sqlite3.Error):
