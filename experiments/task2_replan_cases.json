@@ -1,0 +1,144 @@
+[
+  {
+    "id": "T2R-01",
+    "category": "replan_after_observation",
+    "input": "Check the outage in North and show my latest bill.",
+    "original_plan": {
+      "intents": [
+        {
+          "kind": "outage_lookup",
+          "args": {
+            "area": "NORTH"
+          }
+        },
+        {
+          "kind": "bill_lookup",
+          "args": {}
+        }
+      ]
+    },
+    "next_index": 1,
+    "observations": [
+      {
+        "tool": "get_outage",
+        "outcome_code": "TOOL_UNAVAILABLE",
+        "index": 0,
+        "attempts": 3,
+        "circuit_state": null
+      }
+    ],
+    "expected": {
+      "decision": "continue",
+      "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+      "new_steps": [],
+      "question_code": null
+    }
+  },
+  {
+    "id": "T2R-02",
+    "category": "replan_after_observation",
+    "input": "Check the outage in South. If so, show bill B104. Also check West for an outage.",
+    "original_plan": {
+      "intents": [
+        {
+          "kind": "outage_lookup",
+          "args": {
+            "area": "SOUTH"
+          }
+        },
+        {
+          "kind": "bill_lookup",
+          "args": {
+            "bill_id": "B104"
+          },
+          "when": {
+            "after": 0,
+            "condition": "outage_active"
+          }
+        },
+        {
+          "kind": "outage_lookup",
+          "args": {
+            "area": "WEST"
+          }
+        }
+      ]
+    },
+    "next_index": 1,
+    "observations": [
+      {
+        "tool": "get_outage",
+        "outcome_code": "CIRCUIT_OPEN",
+        "index": 0,
+        "attempts": 0,
+        "circuit_state": "open"
+      }
+    ],
+    "expected": {
+      "decision": "continue",
+      "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+      "new_steps": [],
+      "question_code": null
+    }
+  },
+  {
+    "id": "T2R-03",
+    "category": "replan_after_observation",
+    "input": "Is there an outage?",
+    "original_plan": {
+      "intents": [
+        {
+          "kind": "outage_lookup",
+          "args": {}
+        }
+      ]
+    },
+    "next_index": 1,
+    "observations": [
+      {
+        "tool": null,
+        "outcome_code": "AREA_UNKNOWN",
+        "index": 0,
+        "attempts": 0,
+        "circuit_state": null
+      }
+    ],
+    "expected": {
+      "decision": "ask_user",
+      "reason_code": "NEED_AREA",
+      "new_steps": [],
+      "question_code": "NEED_AREA"
+    }
+  },
+  {
+    "id": "T2R-04",
+    "category": "replan_after_observation",
+    "input": "Is there an outage in East?",
+    "original_plan": {
+      "intents": [
+        {
+          "kind": "outage_lookup",
+          "args": {
+            "area": "EAST"
+          }
+        }
+      ]
+    },
+    "next_index": 1,
+    "observations": [
+      {
+        "tool": "get_outage",
+        "outcome_code": "CIRCUIT_OPEN",
+        "index": 0,
+        "attempts": 0,
+        "circuit_state": "open"
+      }
+    ],
+    "expected": {
+      "decision": "stop_and_report",
+      "reason_code": "NOTHING_ELSE_POSSIBLE",
+      "new_steps": [],
+      "question_code": null
+    }
+  }
+]

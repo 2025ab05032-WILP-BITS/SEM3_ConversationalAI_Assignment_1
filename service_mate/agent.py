@@ -18,7 +18,7 @@ from .bill_review import (
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
 from .intents import (
     AREA_FOLLOWUP, BILL_WORDS, MEMORY_FORGET, MEMORY_SAVE, OUTAGE_WORDS, READING_WORDS,
-    Condition, Intent, IntentKind, PlanError, parse_plan,
+    Condition, Intent, IntentKind, PlanError, parse_plan, unpack_checks,
 )
 from .llm import Interpreter, ModelError, ModelResult, ModelSettings, OllamaInterpreter
 from .memory import MemoryStore, recall_first_service, retained_slot_sources
@@ -663,7 +663,8 @@ class Agent:
             try:
                 if result.truncated:
                     raise PlanError("OUTPUT_TRUNCATED")
-                intents = parse_plan(result.content, text, self.areas, memory_sources=grounds)
+                content = unpack_checks(result.content)[0] if result.steps else result.content
+                intents = parse_plan(content, text, self.areas, memory_sources=grounds)
                 if expected_plan is not None and intents != expected_plan:
                     raise PlanError("REQUEST_PLAN_MISMATCH")
                 status = "VALID"

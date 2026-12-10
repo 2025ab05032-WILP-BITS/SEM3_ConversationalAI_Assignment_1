@@ -1,16 +1,20 @@
 """Task 2 prompt, structured-output and recovery tests."""
 
+from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from experiments.run_task2 import run_case, summarize
-from service_mate.intents import PlanError, parse_plan
-from service_mate.llm import ModelError, ModelResult, ModelSettings, OllamaInterpreter
+from experiments.run_task2 import CASES, expected_plan, run_case
+from experiments.task2_metrics import summarize_file
+from service_mate.intents import PlanError, parse_plan, unpack_checks
+from service_mate.llm import GenerationSettings, ModelError, ModelSettings, OllamaInterpreter
 
 
 KNOWN_AREAS = frozenset({"NORTH", "EAST", "WEST", "SOUTH"})
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class Task2PromptTests(unittest.TestCase):
@@ -33,55 +37,117 @@ class Task2PromptTests(unittest.TestCase):
         self.assertIn('"kind": "unsupported"', legacy.system)
         self.assertIn("outage_clear", v3.system)
 
-    def test_reading_cases_have_prompt_specific_expectations(self):
-        cases = json.loads((ROOT / "experiments" / "task2_cases.json").read_text())
-        reading_cases = [case for case in cases if case["id"] in {"M02", "O03"}]
-        self.assertEqual(len(reading_cases), 2)
-        for case in reading_cases:
-            self.assertEqual(case["expected"]["intents"][0]["kind"], "unsupported")
-            self.assertEqual(case["expected_by_prompt"]["v3"]["intents"][0]["kind"], "reading_submit")
 
-    def test_malformed_fixture_is_injected_before_repair_call(self):
-        class RepairInterpreter:
-            def __init__(self):
-                self.repair_codes = []
+    def test_versioned_expectations_and_category_minimums(self):
+        cases = json.loads(CASES.read_text(encoding="utf-8"))
+        minimums = {"normal": 8, "missing_detail": 8, "multi_request": 8, "out_of_scope": 6,
+                    "reading": 4, "memory": 4, "bill_review": 4, "malformed_recovery": 4}
+        self.assertTrue(Counter(case["category"] for case in cases) >= Counter(minimums))
+        self.assertEqual([case["id"] for case in cases], [f"T2-{i:02d}" for i in range(1, len(cases) + 1)])
+        for category, old, new, kind in (("reading", "v2", "v3", "reading_submit"),
+                                         ("memory", "v3", "v4", "memory"),
+                                         ("bill_review", "v4", "v5", "bill_review")):
+            case = next(case for case in cases if case["category"] == category)
+            self.assertEqual(expected_plan(case, old)["intents"][0]["kind"], "unsupported")
+            self.assertEqual(expected_plan(case, new)["intents"][0]["kind"], kind)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                expected = json.dumps(case["expected"])
+                if "expected_rejection" in case:
+                    with self.assertRaises(PlanError) as raised:
+                        parse_plan(expected, case["input"], KNOWN_AREAS)
+                    self.assertEqual(raised.exception.code, case["expected_rejection"])
+                else:
+                    parse_plan(expected, case["input"], KNOWN_AREAS)
 
-            def complete(self, text, *, repair_code, timeout):
-                self.repair_codes.append(repair_code)
-                return ModelResult('{"intents":[{"kind":"bill_lookup","args":{"bill_id":"B101"}}]}')
+    def test_repair_uses_production_context_path_and_reproducible_summary(self):
+        calls = []
 
-        case = {
-            "id": "J01",
-            "category": "malformed_recovery",
-            "input": "Show bill B101.",
-            "first_output": '{"intents":[], "intents":[}',
-            "expected": {"intents": [{"kind": "bill_lookup", "args": {"bill_id": "B101"}}]},
-        }
-        interpreter = RepairInterpreter()
-        row = run_case(interpreter, case, "test-config")
-        self.assertEqual(interpreter.repair_codes, ["INVALID_JSON"])
-        self.assertEqual(row["repair_count"], 1)
-        self.assertTrue(row["exact"])
-        self.assertEqual(row["outcome"], "exact")
+        def fake_http(base_url, endpoint, timeout, payload):
+            calls.append((endpoint, payload))
+            if endpoint == "/api/generate":
+                return {"prompt_eval_count": 9, "eval_count": 1}
+            return {"message": {"content": json.dumps(case["expected"])},
+                    "prompt_eval_count": 45, "eval_count": 17, "done_reason": "stop"}
 
-    def test_timeout_is_separate_from_invalid_and_incorrect_outputs(self):
-        class TimeoutInterpreter:
-            def complete(self, text, *, repair_code, timeout):
-                raise ModelError("TIMEOUT", "timed out")
+        case = next(case for case in json.loads(CASES.read_text(encoding="utf-8"))
+                    if case["category"] == "malformed_recovery")
+        config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot", "timeout": 30,
+                  "recovery": "repair_with_code", "temperature": 0, "num_predict": 512, "format_json": "off", "seed": 34}
+        model = OllamaInterpreter(ModelSettings(prompt="v5", purpose_settings={
+            "repair": GenerationSettings(0, 34, 128, False),
+        }))
+        with patch("service_mate.llm._request", side_effect=fake_http):
+            first, final = list(run_case(model, case, config))
+        self.assertEqual(first["error_code"], "INVALID_JSON")
+        self.assertFalse(first["terminal"])
+        self.assertEqual(final["outcome"], "exact")
+        self.assertTrue(final["terminal"])
+        self.assertEqual(final["input_tokens"], 45)
+        self.assertEqual(final["done_reason"], "stop")
+        self.assertEqual(calls[0][0], "/api/generate")
+        chat = calls[-1][1]
+        self.assertEqual(chat["options"]["num_predict"], 128)
+        self.assertNotIn("format", chat)
+        self.assertTrue(any("Relevant saved context" in message["content"] for message in chat["messages"]))
+        self.assertTrue(any("INVALID_JSON" in message["content"] for message in chat["messages"]))
+        self.assertEqual(final["llm_calls"][-1]["purpose"], "repair")
 
-        case = {"id": "N01", "category": "normal", "input": "Show my latest bill.",
-                "expected": {"intents": [{"kind": "bill_lookup", "args": {}}]}}
-        row = run_case(TimeoutInterpreter(), case, "test-config")
+        with TemporaryDirectory() as folder:
+            raw = Path(folder) / "raw.jsonl"
+            raw.write_text("\n".join(json.dumps(row) for row in (first, final)) + "\n", encoding="utf-8")
+            summary = summarize_file(raw)
+            self.assertEqual(summary["raw_sha256"], sha256(raw.read_bytes()).hexdigest())
+            metrics = summary["configurations"][0]["by_category"]["malformed_recovery"]
+            self.assertEqual(metrics["repair_success_rate"], 1)
+            self.assertEqual(metrics["exact_rate"], 1)
+            self.assertEqual(metrics["first_json_valid_rate"], 0)
+            self.assertEqual(summary, json.loads(raw.with_name("summary.json").read_text(encoding="utf-8")))
+            self.assertIn("malformed_recovery", raw.with_name("summary.md").read_text(encoding="utf-8"))
+
+    def test_plain_retry_omits_the_error_code_and_none_uses_no_http(self):
+        case = next(case for case in json.loads(CASES.read_text(encoding="utf-8"))
+                    if case["category"] == "malformed_recovery")
+        settings = ModelSettings(prompt="v5")
+        config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot", "timeout": 30}
+
+        def fake_http(base_url, endpoint, timeout, payload):
+            if endpoint == "/api/generate":
+                return {"prompt_eval_count": 9}
+            self.assertFalse(any("rejected" in message["content"] for message in payload["messages"]))
+            return {"message": {"content": json.dumps(case["expected"])}}
+
+        with patch("service_mate.llm._request", side_effect=fake_http) as request:
+            first, final = run_case(OllamaInterpreter(settings), case, {**config, "recovery": "plain_retry"})
+            self.assertEqual(first["outcome"], "invalid_output")
+            self.assertEqual(final["outcome"], "exact")
+            self.assertEqual(final["llm_calls"][-1]["purpose"], "repair")
+            request.reset_mock()
+            final, = run_case(OllamaInterpreter(settings), case, {**config, "recovery": "none"})
+            self.assertTrue(final["clarification"])
+            request.assert_not_called()
+
+    def test_timeout_does_not_trigger_plan_repair(self):
+        case = json.loads(CASES.read_text(encoding="utf-8"))[0]
+        config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot",
+                  "timeout": 30, "recovery": "repair_with_code"}
+        with patch("service_mate.llm._request", side_effect=ModelError("TIMEOUT", "timed out")):
+            row, = run_case(OllamaInterpreter(ModelSettings(prompt="v5")), case, config)
         self.assertEqual(row["outcome"], "timeout")
-        counts = summarize([row])["test-config"]["outcomes"]
-        self.assertEqual(counts["timeout"], 1)
-        self.assertEqual(counts["valid_incorrect"], 0)
+        self.assertTrue(row["terminal"])
+        self.assertFalse(row["repair_used"])
+        self.assertEqual(row["llm_calls"][0]["status"], "TIMEOUT")
 
-    def test_fixed_task2_matrix_has_required_categories(self):
-        cases = json.loads((ROOT / "experiments" / "task2_cases.json").read_text())
-        categories = {case["category"] for case in cases}
-        self.assertTrue({"normal", "missing_detail", "multi_request", "out_of_scope", "malformed_recovery"} <= categories)
-        self.assertGreaterEqual(len(cases), 15)
+    def test_checks_are_validated_and_stripped_before_business_checks(self):
+        checks = {"asks_count": 2, "conditions": [], "missing_details": ["area"]}
+        plan = {"intents": [{"kind": "outage_lookup", "args": {}}]}
+        content, matched = unpack_checks(json.dumps({"checks": checks, **plan}))
+        self.assertFalse(matched)
+        self.assertEqual(json.loads(content), plan)
+        self.assertEqual(parse_plan(content, "Any outage?", KNOWN_AREAS)[0].kind.value, "outage_lookup")
+        with self.assertRaises(PlanError) as raised:
+            unpack_checks(json.dumps({"checks": {**checks, "asks_count": True}, **plan}))
+        self.assertEqual(raised.exception.code, "INVALID_CHECKS")
 
     def test_normal_and_multi_request_plans_parse(self):
         bill = '{"intents":[{"kind":"bill_lookup","args":{}}]}'

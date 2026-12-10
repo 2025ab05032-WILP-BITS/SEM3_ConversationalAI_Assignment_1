@@ -357,8 +357,32 @@ def _history_view(session: CustomerSession, *, key: str, case_id: str | None = N
 
 def _evaluation_view(active: CustomerSession) -> None:
     st.subheader("Recorded prompt and model experiments")
-    rows = load_rows(ROOT / "experiments" / "task2_results.jsonl")
+    task2 = ROOT / "experiments" / "results" / "task2"
+    summaries = {path.parent.name: path for path in sorted(task2.glob("*/summary.json"))}
+    rows = []
+    if summaries:
+        run_id = st.selectbox("Task 2 experiment run", list(summaries))
+        summary = json.loads(summaries[run_id].read_text(encoding="utf-8"))
+        categories = sorted({category for entry in summary["configurations"] for category in entry["by_category"]})
+        scope = st.selectbox("Case category", ["overall", *categories])
+        results = []
+        for entry in summary["configurations"]:
+            metrics = entry["overall"] if scope == "overall" else entry["by_category"].get(scope)
+            if metrics:
+                config = entry["config"]
+                results.append({
+                    **{key: config[key] for key in ("purpose", "prompt", "approach", "temperature", "seed",
+                                                   "num_predict", "format_json", "recovery")},
+                    "Trials": metrics["trials"],
+                    "Valid plans": metrics["accepted_plan_rate"],
+                    "Exact plans": metrics["exact_rate"],
+                    "p95 latency (ms)": metrics["latency_p95_ms"],
+                })
+        st.dataframe(results, hide_index=True)
+    else:
+        rows = load_rows(task2 / "legacy_qwen3_4b" / "task2_results.jsonl")
     if rows:
+        st.caption("Historical results. The archived summary cannot be reproduced from these rows.")
         categories = sorted({row["category"] for row in rows})
         selected = st.multiselect("Case categories", categories, default=categories)
         groups = {}
@@ -378,7 +402,7 @@ def _evaluation_view(active: CustomerSession) -> None:
                 "Mean tokens (measured cases)": round(mean(tokens)) if tokens else None,
             })
         st.dataframe(summaries, hide_index=True)
-    else:
+    elif not summaries:
         st.info("Recorded Task 2 results are unavailable.")
 
     with st.expander("Estimate monthly token cost from the current session"):

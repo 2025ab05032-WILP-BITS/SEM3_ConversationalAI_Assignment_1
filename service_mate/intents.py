@@ -209,16 +209,42 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
             raise PlanError("CONDITION_MISMATCH")
 
 
-def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3,
-               memory_sources: dict | None = None) -> tuple[Intent, ...]:
+def _decode_plan(raw: str):
     if len(raw) > 16000:
         raise PlanError("OUTPUT_TOO_LONG")
     try:
-        value = json.loads(raw, object_pairs_hook=_unique_object)
+        return json.loads(raw, object_pairs_hook=_unique_object)
     except PlanError:
         raise
     except (ValueError, RecursionError) as error:
         raise PlanError("INVALID_JSON") from error
+
+
+def unpack_checks(raw: str) -> tuple[str, bool]:
+    """Validate the optional checks envelope and return the ordinary plan and the count signal."""
+    value = _decode_plan(raw)
+    if not isinstance(value, dict) or set(value) != {"checks", "intents"}:
+        raise PlanError("INVALID_SHAPE")
+    checks = value["checks"]
+    if not isinstance(checks, dict) or set(checks) != {"asks_count", "missing_details", "conditions"}:
+        raise PlanError("INVALID_CHECKS")
+    count = checks["asks_count"]
+    if type(count) is not int or not 1 <= count <= 3:
+        raise PlanError("INVALID_CHECKS")
+    for name in ("missing_details", "conditions"):
+        items = checks[name]
+        if (not isinstance(items, list) or len(items) > 3
+                or any(not isinstance(item, str) or not 1 <= len(item) <= 80 for item in items)):
+            raise PlanError("INVALID_CHECKS")
+    intents = value["intents"]
+    if not isinstance(intents, list):
+        raise PlanError("INVALID_SHAPE")
+    return json.dumps({"intents": intents}, ensure_ascii=False), count == len(intents)
+
+
+def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3,
+               memory_sources: dict | None = None) -> tuple[Intent, ...]:
+    value = _decode_plan(raw)
     if not isinstance(value, dict) or set(value) != {"intents"}:
         raise PlanError("INVALID_SHAPE")
     entries = value["intents"]

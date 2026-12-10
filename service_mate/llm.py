@@ -41,6 +41,7 @@ class ModelResult:
     truncated: bool = False
     prompt_parts: dict | None = None
     trimmed_parts: dict | None = None
+    steps: bool = False
 
 
 class ModelError(RuntimeError):
@@ -61,6 +62,14 @@ def _metric(payload: dict, key: str) -> int | None:
 
 
 @dataclass(frozen=True)
+class GenerationSettings:
+    temperature: float
+    seed: int
+    num_predict: int
+    format_json: bool = True
+
+
+@dataclass(frozen=True)
 class ModelSettings:
     model: str = field(default_factory=resolve_default_model)
     base_url: str = DEFAULT_URL
@@ -71,12 +80,27 @@ class ModelSettings:
     context_tokens: int = 8192
     reply_tokens: int = 512
     trim_policy: str = "priority"
+    format_json: bool = True
+    steps: bool = False
+    purpose_settings: dict[str, GenerationSettings] = field(default_factory=dict)
 
     def __post_init__(self):
         if self.context_tokens < 256 or not 0 < self.reply_tokens < self.context_tokens - 64:
             raise ValueError("Use at least 256 context tokens and leave room for the prompt and chat framing.")
         if self.trim_policy not in {"priority", "oldest", "blind"}:
             raise ValueError("Unknown context trimming policy.")
+        if self.steps and self.few_shot:
+            raise ValueError("Choose either structured checks or appended few-shot examples.")
+        for purpose, generation in self.purpose_settings.items():
+            if purpose not in {"interpret", "repair", "react_replan"}:
+                raise ValueError(f"Unknown generation purpose: {purpose}")
+            if not 0 < generation.num_predict < self.context_tokens - 64:
+                raise ValueError("Leave room for the prompt and chat framing.")
+
+    def generation_for(self, purpose: str) -> GenerationSettings:
+        return self.purpose_settings.get(purpose, GenerationSettings(
+            self.temperature, self.seed, self.reply_tokens, self.format_json,
+        ))
 
 
 def trim_prompt_parts(parts: dict, token_counter, budget: int, *, baseline: bool = False,
@@ -168,6 +192,7 @@ def _generation(settings: ModelSettings, endpoint: str, timeout: float, payload:
                 "prompt_version": prompt_version or settings.prompt, "prompt_sha256": prompt_hash,
                 "temperature": options.get("temperature"), "seed": options.get("seed"),
                 "num_ctx": options.get("num_ctx"), "num_predict": options["num_predict"],
+                "format_json": payload.get("format") == "json" if endpoint == "/api/chat" else None,
                 "input_tokens": _metric(response, "prompt_eval_count"),
                 "output_tokens": _metric(response, "eval_count"),
                 "total_duration_ns": _metric(response, "total_duration"),
@@ -211,12 +236,19 @@ class OllamaInterpreter:
         self.settings = settings
         self.on_llm_call = on_llm_call
         self._audit_context = ContextVar("ollama_audit_context", default=(None, None))
-        self.system = (PROMPTS / f"system_{settings.prompt}.txt").read_text(encoding="utf-8").strip()
+        self.prompt_version = f"{settings.prompt}_steps" if settings.steps else settings.prompt
+        self.system = (PROMPTS / f"system_{self.prompt_version}.txt").read_text(encoding="utf-8").strip()
         if settings.few_shot:
-            examples_file = {
-                "v5": "few_shot_examples_v5.json", "v4": "few_shot_examples_v4.json", "v3": "few_shot_examples.json",
-            }.get(settings.prompt, "few_shot_examples_v1v2.json")
-            examples = (PROMPTS / examples_file).read_text(encoding="utf-8")
+            versioned = PROMPTS / f"few_shot_examples_{settings.prompt}.json"
+            if versioned.is_file():
+                examples_file = versioned
+            else:
+                examples_file = PROMPTS / {
+                    "v3": "few_shot_examples.json",
+                    "v1": "few_shot_examples_v1v2.json",
+                    "v2": "few_shot_examples_v1v2.json",
+                }.get(settings.prompt, "few_shot_examples_v5.json")
+            examples = examples_file.read_text(encoding="utf-8")
             self.system += "\n\nExamples of inputs and corresponding plans:\n" + examples
         self.prompt_hash = sha256(self.system.encode("utf-8")).hexdigest()
 
@@ -253,7 +285,8 @@ class OllamaInterpreter:
                            "Return one valid JSON plan using only grounded fields.",
             })
         messages.append({"role": "user", "content": text})
-        return self._complete_chat(messages, timeout, purpose="repair" if repair_code else "interpret")
+        return self._complete_chat(messages, timeout, purpose="repair" if repair_code else "interpret",
+                                   steps=self.settings.steps)
 
     def classify_conversation(self, text: str, *, review_stage: str | None, timeout: float) -> ModelResult:
         """Classify a typed message without granting authority to change stored data."""
@@ -283,24 +316,26 @@ class OllamaInterpreter:
         return self._complete_chat([
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
-        ], timeout, purpose="react_replan", prompt_hash=system_hash, prompt_version=version)
+        ], timeout, purpose="repair" if repair_code is not None else "react_replan",
+            prompt_hash=system_hash, prompt_version=version)
 
     def _complete_chat(self, messages: list[dict[str, str]], timeout: float, *,
                        purpose: str, prompt_hash: str | None = None,
-                       prompt_version: str | None = None) -> ModelResult:
+                       prompt_version: str | None = None, steps: bool = False) -> ModelResult:
+        generation = self.settings.generation_for(purpose)
         result = _generation(self.settings, "/api/chat", timeout, {
             "model": self.settings.model,
             "messages": messages,
             "stream": False,
-            "format": "json",
+            **({"format": "json"} if generation.format_json else {}),
             "options": {
                 "num_ctx": self.settings.context_tokens,
-                "num_predict": self.settings.reply_tokens,
-                "temperature": self.settings.temperature,
-                "seed": self.settings.seed,
+                "num_predict": generation.num_predict,
+                "temperature": generation.temperature,
+                "seed": generation.seed,
             },
         }, purpose=purpose, prompt_hash=prompt_hash or self.prompt_hash,
-            prompt_version=prompt_version, **self._request_audit())
+            prompt_version=prompt_version or self.prompt_version, **self._request_audit())
         return ModelResult(
             content=result["message"]["content"],
             input_tokens=_metric(result, "prompt_eval_count"),
@@ -310,10 +345,11 @@ class OllamaInterpreter:
             prompt_eval_duration_ns=_metric(result, "prompt_eval_duration"),
             eval_duration_ns=_metric(result, "eval_duration"),
             truncated=result.get("done_reason") == "length",
+            steps=steps,
         )
 
     def complete_with_context(self, text: str, *, repair_code: str | None, timeout: float,
-                              context: dict) -> ModelResult:
+                              context: dict, retry: bool = False) -> ModelResult:
         """Assemble and measure protected and optional prompt parts."""
         audit = self._request_audit()
         if audit["on_llm_call"] is None:
@@ -346,7 +382,9 @@ class OllamaInterpreter:
             counts[name] = measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
         # Component counts include the serialized keys; reserve additional framing for the JSON wrapper.
         framing_reserve = 64  # Allow for provider chat-role and JSON framing tokens.
-        prompt_budget = self.settings.context_tokens - self.settings.reply_tokens - system_tokens - framing_reserve
+        purpose = "repair" if repair_code is not None or retry else "interpret"
+        reply_tokens = self.settings.generation_for(purpose).num_predict
+        prompt_budget = self.settings.context_tokens - reply_tokens - system_tokens - framing_reserve
         kept, dropped = trim_prompt_parts(parts, measure, prompt_budget, policy=self.settings.trim_policy)
         final_counts = {
             name: measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
@@ -362,7 +400,7 @@ class OllamaInterpreter:
             messages.append({"role": "system", "content":
                              f"Previous plan rejected with {repair_code}. Return a corrected JSON plan."})
         messages.append({"role": "user", "content": text})
-        result = self._complete_chat(messages, time_remaining(), purpose="repair" if repair_code else "interpret")
+        result = self._complete_chat(messages, time_remaining(), purpose=purpose, steps=self.settings.steps)
         return replace(
             result,
             prompt_parts={**final_counts, "system_rules": system_tokens,
