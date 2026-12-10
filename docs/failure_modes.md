@@ -1,0 +1,18 @@
+# ServiceMate Task 3 failure modes
+
+| Failure | Detection | Handling | Customer-visible result | Test | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Backend call fails | `ReliabilityController.call` | Retry the action with a short wait and record each attempt. | Verified result on recovery, otherwise unavailable. | F01 and F05 | `runtime/task3-scripted-final/audit/F01.jsonl` and the V34 backend result |
+| Backend operation times out before commit | Retry controller and receipt lookup | Check for a receipt before retrying the same operation ID. | Receipt after verified success, or the reading could not be confirmed. | `test_timeout_before_commit_retries_the_same_operation` | `runtime/task3-unit-tests.txt` |
+| Circuit opens | `ReliabilityController.call` | After consecutive failures, reject physical attempts until one recovery probe is allowed. Keep unrelated tools available. | The affected lookup or write is unavailable. | F02, F03, F07, M05 and M06 | `runtime/task3-scripted-final/audit/F07.jsonl` and V34 backend result |
+| Commit succeeds before a response times out | `Agent._submit_approved_reading` | Check the ledger for the matching committed operation and reading row. | A verified receipt for the saved reading. | F06 | `runtime/task3-scripted-final/audit/F06.jsonl` |
+| Ollama unreachable or timed out | `llm._request` | Return a safe provider error. During re-planning, apply the deterministic fallback. | The model is temporarily unavailable, or use completed observations. | `test_provider_timeout_never_dispatches_a_tool` and bill-review provider failure test | `runtime/task3-unit-tests.txt` |
+| Model response has invalid JSON | `parse_plan` and `validate_adaptation` | Request one repair if the mode and remaining budget permit it. | Validated result or safe clarification. | J01, J02 and `test_invalid_replan_repairs_once_and_continues_independent_work` | `runtime/task3-scripted-final/audit/J01.jsonl` |
+| Ungrounded model arguments | `parse_plan` and `validate_adaptation` | Reject values absent from the current request. | Ask for clarification or continue with the existing safe plan. | `test_replacement_reuses_grounding_and_cannot_add_a_write` | `runtime/task3-unit-tests.txt` |
+| Unknown area | `validate_tool_args` | Reject the dispatch and ask for a known area. | “Which service area should I check?” | O04 | `runtime/task3-scripted-final/audit/O04.jsonl` |
+| Foreign account or meter | Agent scope checks and ownership queries | Refuse the access without exposing details. | Bill unavailable for this account, or reading restricted to the owned meter. | B03 and R08 | `runtime/task3-scripted-final/audit/R08.jsonl` |
+| Stale pending approval | `Agent.__init__` and `submit_reading` | Cancel the proposal and revalidate in the write transaction. | Earlier unconfirmed reading expired and nothing was saved. | `test_new_session_expires_old_approval_and_runs_the_lookup` | `runtime/task3-unit-tests.txt` |
+| Process stops after approval | `reading_operations` and the restarted agent | Restore valid approval and commit on `continue`. | One receipt for one reading. | S01 and S02 | `runtime/task3-scripted-final/audit/S02.jsonl` |
+| Process stops after commit or receives duplicate approval | Receipt lookup and unique operation IDs | Return the receipt for the existing committed reading. | The existing receipt. | S03, R09 and `test_two_agents_confirm_one_operation` | `runtime/task3-scripted-final/audit/S03.jsonl` and `runtime/task3-unit-tests.txt` |
+
+Run the scripted plan with `--out-dir runtime/task3-scripted-final` to reproduce the audit references. Run `python -m experiments.run_v34_backend_checks` to exercise real SQLite lock contention and find its `results.jsonl` under the printed runtime path.

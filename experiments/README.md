@@ -53,3 +53,19 @@ Use descriptive JSONL or CSV filenames, for example:
 - `reliability-failures.jsonl`
 
 Do not add real customer data or credentials. Every reported number must be traceable to a raw log.
+
+## Task 3 execution comparison
+
+```powershell
+python -m experiments.run_task3_compare --interpreter ollama --repeat 3
+```
+
+Each mode uses the same case requests, dates, fresh databases, failure scripts, model and prompt version. The output directory is `experiments/results/task3_compare/<run_id>/`. Each mode has its own raw results and audit files. Use `--interpreter scripted --repeat 1 --out-dir runtime/task3-compare-scripted` to verify the experiment plumbing with controlled plans.
+
+- **Task success** requires the expected outcome sequence and database state. This catches a correctly worded reply with an incorrect write or skipped dependency.
+- **Step accuracy** counts matching outcome-code positions over the longer of the expected and actual sequences. Extra or missing outcomes affect the score.
+- **Unnecessary calls** count excess logical tool calls against each case's expected tool list. **Repeated or blocked calls** count audited repeats after a failure or circuit blocks, including zero-attempt rejections.
+- **False-success claims** count a saved-reading or receipt outcome without a matching committed operation and reading record. The runner verifies this from SQLite at the time of the reply.
+- **LLM calls and tokens per turn** use physical request events and include token measurements and re-plans. **p50 and p95 latency** use the nearest rank on measured requests and replies. The test runner bypasses scripted retry waits. The V34 lock experiment measures actual waiting separately.
+
+`react` can re-plan after errors. `plan` keeps the same interpretation path and enforces dependencies without re-planning. `baseline` makes at most one planning request and executes the resulting intents in order, including unmet conditional intents. Customer approval still gates a write. The baseline also omits contextual token-measurement calls, so compare React with plan mode when attributing the cost of re-planning alone.
