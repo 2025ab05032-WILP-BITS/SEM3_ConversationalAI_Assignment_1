@@ -1,0 +1,3 @@
+{"kind": "deterministic_stress", "policy": "priority", "estimated_budget": 324, "estimated_tokens": 296, "protected_retained": true, "evictions": {"history": 6, "tool_outputs": 0, "long_term": 6}}
+{"kind": "deterministic_stress", "policy": "oldest", "estimated_budget": 324, "estimated_tokens": 296, "protected_retained": true, "evictions": {"history": 6, "tool_outputs": 0, "long_term": 6}}
+{"kind": "deterministic_stress", "policy": "blind", "estimated_budget": 324, "estimated_tokens": 329, "protected_retained": false, "evictions": {"blind_truncated_chars": 2214}}

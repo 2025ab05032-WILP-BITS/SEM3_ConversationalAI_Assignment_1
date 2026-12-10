@@ -1,0 +1,27 @@
+{
+  "model": "qwen2.5:3b",
+  "live_status": "MODEL_NOT_INSTALLED: Model qwen2.5:3b is missing. Run 'ollama pull qwen2.5:3b'.",
+  "policies": {
+    "ranked": {
+      "precision_at_k": 0.6944444444444444,
+      "recall_at_k": 0.9458333333333333,
+      "reciprocal_rank": 1.0,
+      "estimated_tokens": 67.83333333333333,
+      "ollama_tokens": null
+    },
+    "recency": {
+      "precision_at_k": 0.611111111111111,
+      "recall_at_k": 0.8486111111111111,
+      "reciprocal_rank": 0.8194444444444444,
+      "estimated_tokens": 70.25,
+      "ollama_tokens": null
+    },
+    "insertion": {
+      "precision_at_k": 0.611111111111111,
+      "recall_at_k": 0.8486111111111111,
+      "reciprocal_rank": 0.8194444444444444,
+      "estimated_tokens": 70.25,
+      "ollama_tokens": null
+    }
+  }
+}
