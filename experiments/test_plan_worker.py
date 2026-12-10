@@ -12,7 +12,7 @@ from service_mate.agent import Agent
 from service_mate.audit import AuditLog, customer_reference, open_log
 from service_mate.contracts import Outcome, ToolResult
 from service_mate.db import open_db, write_database
-from service_mate.llm import ModelResult, ModelSettings, OllamaInterpreter
+from service_mate.llm import ModelError, ModelResult, ModelSettings, OllamaInterpreter
 from service_mate.reliability import FailureSimulator
 from service_mate.replies import display
 from service_mate.tools import ReadingReceipt, submit_reading
@@ -27,6 +27,18 @@ class ScriptedInterpreter:
     def complete(self, text, *, repair_code, timeout):
         response = next(self.responses, self.fallback)
         return ModelResult(response if isinstance(response, str) else json.dumps(response))
+
+
+class ScriptedReplanner(ScriptedInterpreter):
+    def for_turn(self, turn):
+        super().for_turn(turn)
+        self.adaptations = iter(turn.get("scripted_replans", []))
+
+    def replan(self, request, *, repair_code, timeout):
+        result = next(self.adaptations, None)
+        if result is None:
+            raise ModelError("SCRIPT_EXHAUSTED", "No observation response is scripted for this turn.")
+        return ModelResult(result if isinstance(result, str) else json.dumps(result))
 
 
 class ReadingInterrupted(BaseException):
@@ -90,9 +102,9 @@ def run_turn(agent, interpreter, turn, receipt_id):
     if turn.get("retrieval_policy") == "recency-only":
         memory_policy = patch.object(agent.memory, "get_preference", return_value=recency_only_preference(agent))
 
-    def interrupt_submit(connection, customer, operation_id):
+    def interrupt_submit(connection, customer, operation_id, session_date):
         if turn["interrupt"] == "after_commit":
-            submit_reading(connection, customer, operation_id)
+            submit_reading(connection, customer, operation_id, session_date)
         raise ReadingInterrupted()
 
     interruption = patch("service_mate.agent.submit_reading", interrupt_submit) if turn.get("interrupt") else nullcontext()
@@ -105,9 +117,28 @@ def run_turn(agent, interpreter, turn, receipt_id):
         row["interrupted"] = turn["interrupt"]
 
     if reply is not None:
-        for step in reply.steps:
-            if isinstance(step.data, ReadingReceipt) and step.code == Outcome.READING_SUBMITTED.value:
-                receipt_id = step.data.operation_id
+        success_codes = {Outcome.READING_SUBMITTED.value, Outcome.READING_RECEIPT_FOUND.value}
+        claims = [step for step in reply.steps if step.code in success_codes]
+        row["reading_success_claimed"] = any(code in success_codes for code in reply.outcomes)
+        verified = []
+        for step in claims:
+            if not isinstance(step.data, ReadingReceipt):
+                verified.append(False)
+                continue
+            receipt = step.data
+            matching = agent.connection.execute(
+                """SELECT 1 FROM reading_operations AS o JOIN readings AS r ON r.operation_id = o.operation_id
+                   WHERE o.operation_id = ? AND o.customer_id = ? AND o.state = 'COMMITTED'
+                   AND o.meter_id = ? AND o.reading_date = ? AND o.value_kwh = ?
+                   AND r.meter_id = o.meter_id AND r.reading_date = o.reading_date AND r.value_kwh = o.value_kwh""",
+                (receipt.operation_id, agent.customer_id, receipt.meter_id, receipt.reading_date.isoformat(),
+                 receipt.value_kwh),
+            ).fetchone()
+            verified.append(matching is not None)
+            if matching is not None and step.code == Outcome.READING_SUBMITTED.value:
+                receipt_id = receipt.operation_id
+        if row["reading_success_claimed"]:
+            row["reading_success_verified"] = bool(verified) and all(verified)
         if turn.get("compare_reply") == "detailed":
             baseline = next((display(ToolResult(Outcome.BILL_FOUND, step.data))
                              for step in reply.steps if step.code == Outcome.BILL_FOUND.value), "")
@@ -135,7 +166,11 @@ def run_session(request, session, stream, progress, receipt_id):
 
     scripted = request["interpreter"] == "scripted"
     settings = ModelSettings(model=request["model"], prompt=request["prompt"], base_url=request["base_url"])
-    model = ScriptedInterpreter() if scripted else OllamaInterpreter(settings)
+    if scripted:
+        scripted_class = ScriptedReplanner if any("scripted_replans" in turn for turn in session["turns"]) else ScriptedInterpreter
+        model = scripted_class()
+    else:
+        model = OllamaInterpreter(settings)
     rows = []
     with write_database(database) as (connection, _):
         connection.commit()

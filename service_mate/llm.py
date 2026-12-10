@@ -125,7 +125,7 @@ def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None 
 
 def _generation(settings: ModelSettings, endpoint: str, timeout: float, payload: dict, *,
                 purpose: str, prompt_hash: str | None, parent_call_id: str | None,
-                on_llm_call: LLMCallHandler | None) -> dict:
+                on_llm_call: LLMCallHandler | None, prompt_version: str | None = None) -> dict:
     options = payload["options"]
     started = monotonic()
     response: dict = {}
@@ -150,7 +150,7 @@ def _generation(settings: ModelSettings, endpoint: str, timeout: float, payload:
             on_llm_call({
                 "call_id": uuid4().hex, "parent_call_id": parent_call_id,
                 "purpose": purpose, "model": settings.model,
-                "prompt_version": settings.prompt, "prompt_sha256": prompt_hash,
+                "prompt_version": prompt_version or settings.prompt, "prompt_sha256": prompt_hash,
                 "temperature": options.get("temperature"), "seed": options.get("seed"),
                 "num_ctx": options.get("num_ctx"), "num_predict": options["num_predict"],
                 "input_tokens": _metric(response, "prompt_eval_count"),
@@ -257,8 +257,20 @@ class OllamaInterpreter:
             {"role": "user", "content": text},
         ], timeout, purpose="interpret", prompt_hash=sha256(system.encode("utf-8")).hexdigest())
 
+    def replan(self, request: dict, *, repair_code: str | None, timeout: float) -> ModelResult:
+        version = "react_observe_v1"
+        system = (PROMPTS / f"{version}.txt").read_text(encoding="utf-8").strip()
+        system_hash = sha256(system.encode("utf-8")).hexdigest()
+        if repair_code is not None:
+            request = {**request, "previous_response_error": repair_code}
+        return self._complete_chat([
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
+        ], timeout, purpose="react_replan", prompt_hash=system_hash, prompt_version=version)
+
     def _complete_chat(self, messages: list[dict[str, str]], timeout: float, *,
-                       purpose: str, prompt_hash: str | None = None) -> ModelResult:
+                       purpose: str, prompt_hash: str | None = None,
+                       prompt_version: str | None = None) -> ModelResult:
         result = _generation(self.settings, "/api/chat", timeout, {
             "model": self.settings.model,
             "messages": messages,
@@ -271,7 +283,7 @@ class OllamaInterpreter:
                 "seed": self.settings.seed,
             },
         }, purpose=purpose, prompt_hash=prompt_hash or self.prompt_hash,
-            **self._request_audit())
+            prompt_version=prompt_version, **self._request_audit())
         return ModelResult(
             content=result["message"]["content"],
             input_tokens=_metric(result, "prompt_eval_count"),
@@ -292,8 +304,16 @@ class OllamaInterpreter:
         else:
             audit["prompt_hash"] = self.prompt_hash
 
+        deadline = monotonic() + timeout
+
+        def time_remaining():
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ModelError("TIMEOUT", "The turn timed out.")
+            return remaining
+
         def measure(value):
-            return measure_prompt_tokens(self.settings, value, timeout=timeout, **audit)
+            return measure_prompt_tokens(self.settings, value, timeout=time_remaining(), **audit)
 
         system_tokens = measure(self.system)
         parts = {
@@ -324,7 +344,7 @@ class OllamaInterpreter:
             messages.append({"role": "system", "content":
                              f"Previous plan rejected with {repair_code}. Return a corrected JSON plan."})
         messages.append({"role": "user", "content": text})
-        result = self._complete_chat(messages, timeout, purpose="repair" if repair_code else "interpret")
+        result = self._complete_chat(messages, time_remaining(), purpose="repair" if repair_code else "interpret")
         return replace(
             result,
             prompt_parts={**final_counts, "system_rules": system_tokens,

@@ -49,7 +49,7 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--few-shot", action="store_true")
     chat.add_argument("--temperature", type=float, default=0.0)
     chat.add_argument("--seed", type=int, default=34)
-    chat.add_argument("--mode", choices=("react", "baseline"), default="react")
+    chat.add_argument("--mode", choices=("react", "plan", "baseline"), default="react")
     chat.add_argument("--log", type=Path, default=Path("runtime/chat.jsonl"))
     chat.add_argument("--io", choices=("terminal", "jsonl"), default="terminal")
     chat.add_argument("--failure-rate", type=float, nargs="?", const=0.20, default=0.0,

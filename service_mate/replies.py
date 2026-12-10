@@ -49,3 +49,22 @@ def display(result: ToolResult, *, structured: bool = False) -> str:
         Outcome.OUTAGE_CLEAR: "No active outage was found in that area.",
         Outcome.AREA_UNKNOWN: "Unknown service area. Check the area name and try again.",
     }[result.code]
+
+
+def react_question(code: str) -> str:
+    return {
+        "NEED_AREA": "Which service area should I check?",
+        "NEED_VALUE": "What meter reading in kWh should I submit?",
+    }[code]
+
+
+def remaining_steps_message(reason: str) -> str:
+    message = {
+        "DEPENDENCY_UNKNOWN": "a required observation could not be verified",
+        "TOOL_FAILED_TRY_INDEPENDENT": "a required service was unavailable",
+        "NEED_AREA": "a service area is missing",
+        "NEED_VALUE": "a meter reading value is missing",
+        "INVALID_INPUT": "the supplied details could not be validated",
+        "NOTHING_ELSE_POSSIBLE": "no remaining action could be completed safely",
+    }[reason]
+    return f"I skipped the remaining steps because {message}."

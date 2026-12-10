@@ -58,7 +58,8 @@ class Task3ReliabilityTests(unittest.TestCase):
             self.assertEqual(row["state"], "PENDING_APPROVAL")
             operation_id = row["operation_id"]
 
-        result = submit_reading(self.connection, "C001", operation_id)
+        self.connection.execute("UPDATE reading_operations SET state = 'APPROVED' WHERE operation_id = ?", (operation_id,))
+        result = submit_reading(self.connection, "C001", operation_id, DAY)
         self.assertEqual(result.code.value, "READING_SUBMITTED")
         self.assertEqual(
             self.connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0],
@@ -69,9 +70,9 @@ class Task3ReliabilityTests(unittest.TestCase):
         pending = prepare_reading(
             self.connection, "C001", "M001", DAY, 1235, DAY,
         )
-        submitted = submit_reading(
-            self.connection, "C001", pending.data.operation_id,
-        )
+        self.connection.execute("UPDATE reading_operations SET state = 'APPROVED' WHERE operation_id = ?",
+                                (pending.data.operation_id,))
+        submitted = submit_reading(self.connection, "C001", pending.data.operation_id, DAY)
         receipt = submitted.data
 
         owned = get_reading_receipt(
@@ -84,14 +85,14 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertEqual(owned.code.value, "READING_RECEIPT_FOUND")
         self.assertEqual(foreign.code.value, "READING_RECEIPT_NOT_FOUND")
         self.assertEqual(owned.data.value_kwh, 1235)
-        self.assertFalse(cancel_reading(self.connection, receipt.operation_id))
+        self.assertFalse(cancel_reading(self.connection, receipt.operation_id, customer_id="C001"))
         self.assertEqual(get_reading_receipt(self.connection, "C001", receipt.operation_id), owned)
 
     def test_canceled_reading_cannot_be_resubmitted(self):
         pending = prepare_reading(self.connection, "C001", "M001", DAY, 1235, DAY)
         operation_id = pending.data.operation_id
-        self.assertTrue(cancel_reading(self.connection, operation_id))
-        self.assertEqual(submit_reading(self.connection, "C001", operation_id).code.value, "READING_CONFLICT")
+        self.assertTrue(cancel_reading(self.connection, operation_id, customer_id="C001"))
+        self.assertEqual(submit_reading(self.connection, "C001", operation_id, DAY).code.value, "READING_CONFLICT")
         self.assertIsNone(self.connection.execute(
             "SELECT reading_id FROM readings WHERE operation_id = ?", (operation_id,),
         ).fetchone())

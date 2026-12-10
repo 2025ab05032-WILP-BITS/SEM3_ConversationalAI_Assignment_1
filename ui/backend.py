@@ -20,7 +20,7 @@ from service_mate.llm import (
 )
 from service_mate.memory import FIRST_SERVICE_QUESTION, HISTORY_POLICIES, MemoryStore, recall_first_service
 from service_mate.reliability import FailureSimulator
-from service_mate.tools import ReadingReceipt
+from service_mate.tools import ReadingReceipt, pending_readings, reading_problem
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,13 +68,10 @@ class AccountView:
         return None
 
 
-def _latest_reading_approval(connection: sqlite3.Connection, customer: str) -> dict | None:
-    reading = connection.execute(
-        """SELECT operation_id, meter_id, reading_date, value_kwh, state FROM reading_operations
-           WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
-           ORDER BY created_turn DESC, rowid DESC LIMIT 1""", (customer,),
-    ).fetchone()
-    return dict(reading) if reading else None
+def _latest_reading_approval(connection: sqlite3.Connection, customer: str, day: date) -> dict | None:
+    return next((dict(row) for row in pending_readings(connection, customer)
+                 if reading_problem(connection, customer, row["meter_id"], day,
+                                    date.fromisoformat(row["reading_date"]), row["value_kwh"]) is None), None)
 
 
 @dataclass(frozen=True)
@@ -134,7 +131,7 @@ class CustomerSession:
 
     def account_view(self) -> AccountView:
         with open_db(self.database) as connection:
-            reading = _latest_reading_approval(connection, self.account)
+            reading = _latest_reading_approval(connection, self.account, self.day)
             proposal = self._preference_proposal
             preferences = dict(connection.execute(
                 "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
@@ -188,19 +185,21 @@ class CustomerSession:
             agent.awaiting_reading_value = self._awaiting_value
 
             effective_text = text
-            reading = _latest_reading_approval(connection, self.account)
+            reading = _latest_reading_approval(connection, self.account, self.day)
             proposal = self._preference_proposal
-            agent.pending_reading_operation = reading["operation_id"] if reading else None
             target = reading["operation_id"] if reading else (
                 f"preference:{proposal['pending_id']}" if proposal else None)
             is_decision = text.strip().casefold().rstrip(".! ") in {"yes", "no", "continue", "/cancel"}
+            if agent.expired_reading and target is None:
+                approval = None
             if is_decision and (approval is not None or target is not None) and approval != target:
                 reply = Reply("The pending request changed. Review the current details before continuing.",
                               ("APPROVAL_CHANGED",))
                 audit.emit("decision", code="APPROVAL_CHANGED")
                 self._event_index = audit.event_index
             else:
-                if not target and text.strip().casefold() == "yes" and self._receipt_id and not self.reviews.handles(text):
+                if (not target and not agent.expired_reading and text.strip().casefold() == "yes"
+                        and self._receipt_id and not self.reviews.handles(text)):
                     effective_text = f"find receipt {self._receipt_id}"
                 try:
                     reply = agent.turn(effective_text, plan=plan, force_model=force_model)

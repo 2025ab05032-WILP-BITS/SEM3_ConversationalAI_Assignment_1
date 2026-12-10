@@ -67,7 +67,7 @@ def _session_controls(active: CustomerSession) -> None:
                 (ROOT / "prompts").glob("system_*.txt")
             ))
             prompt = run.selectbox("Prompt version", prompts, index=prompts.index(active.settings.prompt))
-            mode = run.selectbox("Execution mode", ["react", "baseline"], index=0 if active.mode == "react" else 1)
+            mode = run.selectbox("Execution mode", ["react", "plan", "baseline"], index=("react", "plan", "baseline").index(active.mode))
             few_shot = run.checkbox("Add few-shot examples", value=active.settings.few_shot)
             rate = run.selectbox("Random tool failures", [0.0, 0.2], format_func=lambda x: f"{x:.0%}")
             seed = run.number_input("Failure seed", step=1, value=34)
@@ -150,8 +150,8 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
         current = CustomerSession(database, folder, current.account, current.day,
                                   settings=active.settings, mode="baseline")
         sessions.append(current)
-        exercise("If North has an outage, show my bill. (Static baseline)",
-                 ("OUTAGE_ACTIVE", "BASELINE_CONDITIONAL"), (north, conditional))
+        exercise("If East has an outage, show my bill. (Static baseline)",
+                 ("OUTAGE_CLEAR", "BILL_FOUND"), (east, conditional))
     elif name == SCENARIOS[6]:
         sessions = []
         process_dir = folder / "dated-processes"

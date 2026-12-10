@@ -142,7 +142,7 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
             raise PlanError("CONDITION_MISMATCH")
 
 
-def parse_plan(raw: str, text: str, known_areas: frozenset[str]) -> tuple[Intent, ...]:
+def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3) -> tuple[Intent, ...]:
     if len(raw) > 16000:
         raise PlanError("OUTPUT_TOO_LONG")
     try:
@@ -154,7 +154,7 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str]) -> tuple[Intent
     if not isinstance(value, dict) or set(value) != {"intents"}:
         raise PlanError("INVALID_SHAPE")
     entries = value["intents"]
-    if not isinstance(entries, list) or not 1 <= len(entries) <= 3:
+    if not isinstance(entries, list) or not 1 <= len(entries) <= max_intents:
         raise PlanError("INVALID_SHAPE")
 
     plan: list[Intent] = []

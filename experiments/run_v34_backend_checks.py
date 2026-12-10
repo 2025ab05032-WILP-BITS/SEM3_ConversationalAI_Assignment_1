@@ -14,7 +14,7 @@ from service_mate.audit import AuditLog, open_log
 from service_mate.billing_import import import_billing
 from service_mate.contracts import Outcome
 from service_mate.db import open_db, write_database
-from service_mate.llm import ModelSettings, OllamaInterpreter
+from service_mate.chat import OfflineInterpreter
 from service_mate.reliability import RETRY_DELAY_SECONDS
 from service_mate.tools import get_reading_receipt
 
@@ -68,7 +68,7 @@ def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: boo
         )
         conn.commit()
         agent = Agent(
-            conn, CUSTOMER, SESSION_DATE, OllamaInterpreter(ModelSettings(prompt="v3")),
+            conn, CUSTOMER, SESSION_DATE, OfflineInterpreter(),
             AuditLog(stream, name), session_id=name,
         )
         confirmation = agent.turn(f"Submit reading {READING}")
@@ -87,7 +87,8 @@ def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: boo
 
     audit = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     attempts = [event for event in audit if event["event"] == "tool_attempt"]
-    tool_ends = [event for event in audit if event["event"] == "tool_end"]
+    tool_ends = [event for event in audit
+                 if event["event"] == "tool_end" and event["tool"] == "submit_reading"]
     receipt_found = receipt is not None and receipt.code is Outcome.READING_RECEIPT_FOUND
     return {
         "audit_file": log.name, "database_file": db.name, "accounts_imported": imported.rows,

@@ -95,8 +95,8 @@ class AgentTests(unittest.TestCase):
         clear = {**BILL, "when": {"after": 0, "condition": "outage_clear"}}
         reply = self.agent(plan(EAST, clear)).turn("If there is no outage in East, show my bill.")
         self.assertEqual(reply.outcomes, ("OUTAGE_CLEAR", "BILL_FOUND"))
-        base = self.agent(plan(NORTH, CONDITIONAL), mode="baseline").turn(NORTH_REQUEST)
-        self.assertEqual(base.outcomes, ("OUTAGE_ACTIVE", "BASELINE_CONDITIONAL"))
+        base = self.agent(plan(EAST, CONDITIONAL), mode="baseline").turn(EAST_REQUEST)
+        self.assertEqual(base.outcomes, ("OUTAGE_CLEAR", "BILL_FOUND"))
 
     def test_short_outage_questions_still_resolve_when_the_model_supplies_a_bad_area(self):
         null_area = {"kind": "outage_lookup", "args": {"area": None}}
@@ -176,7 +176,8 @@ class AgentTests(unittest.TestCase):
         ).fetchone()[0], 1)
 
         duplicate = agent.turn("Please submit reading 1235.")
-        self.assertEqual(duplicate.outcomes, ("READING_CONFLICT",))
+        self.assertEqual(duplicate.outcomes, ("READING_RECEIPT_FOUND",))
+        self.assertIn("Receipt", duplicate.text)
 
     def test_terminal_model_menu_selects_the_model_for_chat_and_audit(self):
         interpreter = ScriptedInterpreter(plan(BILL))
