@@ -1,0 +1,2477 @@
+{
+  "interpreter": "scripted",
+  "model": null,
+  "prompt": "v5",
+  "mode": null,
+  "totals": {
+    "fail": 30
+  },
+  "categories": {
+    "multi_step": {
+      "fail": 30
+    },
+    "business_rule_refusal": {
+      "fail": 30
+    },
+    "missing_detail": {
+      "fail": 3
+    },
+    "privacy": {
+      "fail": 6
+    },
+    "lookup": {
+      "fail": 9
+    },
+    "failure": {
+      "fail": 3
+    }
+  },
+  "cases": [
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR01-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR01-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 15.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR01-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR02",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR02-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR02",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR02-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 15.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR02",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR02-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR03",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR03-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['BILL_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR03",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR03-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['BILL_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR03",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR03-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['BILL_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR04",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR04-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_ALREADY_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR04",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR04-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_ALREADY_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR04",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR04-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 4: Expected ['REVIEW_ALREADY_FILED'], got ['UNSUPPORTED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR05",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR05-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 37,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 37, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR05",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR05-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 37,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 15.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 37, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR05",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR05-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 37,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 15.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 37, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR06",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "failure"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR06-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_SERVICE_UNAVAILABLE'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR06",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "failure"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR06-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 15.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_SERVICE_UNAVAILABLE'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR06",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "failure"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR06-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_SERVICE_UNAVAILABLE'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR07",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR07-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CANCELED'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR07",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR07-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CANCELED'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR07",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR07-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 3: Expected ['REVIEW_CANCELED'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR08",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR08-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 23,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 23, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR08",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR08-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 23,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 23, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR08",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR08-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 23,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 3
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "Turn 3: Expected ['REVIEW_OPEN'], got ['UNSUPPORTED'].",
+        "Turn 3: Reply missing 'BR-1042'.",
+        "Turn 3: Reply missing 'still open'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 23, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR09",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR09-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW')."
+      ]
+    },
+    {
+      "id": "BR09",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR09-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW')."
+      ]
+    },
+    {
+      "id": "BR09",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR09-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 2
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['UNSUPPORTED'].",
+        "Turn 2: Expected ['REVIEW_FILED'], got ['UNSUPPORTED'].",
+        "Turn 2: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW')."
+      ]
+    },
+    {
+      "id": "BR10",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR10-001.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR10",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR10-002.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    },
+    {
+      "id": "BR10",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "lookup",
+        "privacy"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_improvement\\verified-scripted\\off\\audit\\BR10-003.jsonl",
+      "bill_review": "off",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_NOT_FOUND'], got ['UNSUPPORTED']."
+      ]
+    }
+  ],
+  "note": "Scripted results use controlled plans and do not measure LLM accuracy."
+}

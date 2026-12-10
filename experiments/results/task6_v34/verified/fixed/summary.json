@@ -1,0 +1,618 @@
+{
+  "interpreter": "scripted",
+  "model": null,
+  "prompt": "v5",
+  "mode": null,
+  "totals": {
+    "pass": 7
+  },
+  "categories": {
+    "failure": {
+      "pass": 7
+    },
+    "recovery": {
+      "pass": 5
+    },
+    "multi_step": {
+      "pass": 6
+    },
+    "restart": {
+      "pass": 1
+    }
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "categories": [
+        "failure",
+        "recovery"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F01.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT state FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_bill"
+          ],
+          "expect": "CLOSED",
+          "actual": "CLOSED",
+          "pass": true
+        },
+        {
+          "sql": "SELECT consecutive_failures FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_bill"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 16.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "get_bill": {
+            "attempts": 2,
+            "failures": 1,
+            "retries": 1,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F02",
+      "categories": [
+        "multi_step",
+        "failure",
+        "recovery"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F02.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT state FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": "CLOSED",
+          "actual": "CLOSED",
+          "pass": true
+        },
+        {
+          "sql": "SELECT consecutive_failures FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 15.0,
+          "p95": 47.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 4,
+            "failures": 3,
+            "retries": 2,
+            "circuit_openings": 1,
+            "blocked": 1
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "TOOL_UNAVAILABLE": 1,
+          "CIRCUIT_OPEN": 1,
+          "BILL_FOUND": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F03",
+      "categories": [
+        "multi_step",
+        "failure",
+        "recovery"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F03.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT state FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": "OPEN",
+          "actual": "OPEN",
+          "pass": true
+        },
+        {
+          "sql": "SELECT consecutive_failures FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": 4,
+          "actual": 4,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 3,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 3,
+          "p50": 16.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 4,
+            "failures": 4,
+            "retries": 2,
+            "circuit_openings": 2,
+            "blocked": 1
+          }
+        },
+        "outcome_codes": {
+          "TOOL_UNAVAILABLE": 2,
+          "CIRCUIT_OPEN": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F04",
+      "categories": [
+        "multi_step",
+        "failure",
+        "recovery"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F04.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 2,
+          "actual": 2,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "COMMITTED",
+          "actual": "COMMITTED",
+          "pass": true
+        },
+        {
+          "sql": "SELECT value_kwh FROM readings JOIN meters USING (meter_id) WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 1235,
+          "actual": 1235,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 15.0,
+          "p95": 31.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "submit_reading": {
+            "attempts": 2,
+            "failures": 1,
+            "retries": 1,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_SUBMITTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F05",
+      "categories": [
+        "multi_step",
+        "failure"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F05.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "APPROVED",
+          "actual": "APPROVED",
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "submit_reading"
+          ],
+          "expect": "OPEN",
+          "actual": "OPEN",
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 15.0,
+          "p95": 47.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "submit_reading": {
+            "attempts": 3,
+            "failures": 3,
+            "retries": 2,
+            "circuit_openings": 1,
+            "blocked": 0
+          },
+          "get_reading_receipt": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_SUBMIT_FAILED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F06",
+      "categories": [
+        "multi_step",
+        "failure",
+        "recovery"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F06.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 2,
+          "actual": 2,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "COMMITTED",
+          "actual": "COMMITTED",
+          "pass": true
+        },
+        {
+          "sql": "SELECT value_kwh FROM readings JOIN meters USING (meter_id) WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 1235,
+          "actual": 1235,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 0.0,
+          "p95": 15.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_reading_receipt": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "submit_reading": {
+            "attempts": 1,
+            "failures": 1,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_SUBMITTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "F07",
+      "categories": [
+        "multi_step",
+        "failure",
+        "restart"
+      ],
+      "dataset": "seed",
+      "interpreter": "scripted",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\experiments\\results\\task6_v34\\verified\\fixed\\audit\\F07.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT state FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": "OPEN",
+          "actual": "OPEN",
+          "pass": true
+        },
+        {
+          "sql": "SELECT consecutive_failures FROM tool_circuits WHERE tool_name = ?",
+          "params": [
+            "get_outage"
+          ],
+          "expect": 3,
+          "actual": 3,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 0,
+        "llm_calls_by_purpose": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 15.0,
+          "p95": 16.0
+        },
+        "llm_call_latency_ms": {
+          "count": 0,
+          "p50": null,
+          "p95": null
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 3,
+            "failures": 3,
+            "retries": 2,
+            "circuit_openings": 1,
+            "blocked": 1
+          }
+        },
+        "outcome_codes": {
+          "TOOL_UNAVAILABLE": 1,
+          "CIRCUIT_OPEN": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    }
+  ],
+  "note": "Scripted results use controlled plans and do not measure LLM accuracy."
+}
