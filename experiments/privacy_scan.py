@@ -67,7 +67,8 @@ def audit_fields(value, parent=""):
             prompt_tag = name == "prompt" and isinstance(item, str) and re.fullmatch(r"v[0-9]+(?:_steps)?", item)
             if name in FREE_TEXT and not prompt_tag and item is not None:
                 yield f"free-text field {name}"
-            if name in PREFERENCE_KEYS and item not in (None, "", {}, []):
+            token_count = parent == "prompt_parts" and type(item) is int and item >= 0
+            if name in PREFERENCE_KEYS and item not in (None, "", {}, []) and not token_count:
                 yield f"preference value field {name}"
             if name == "value" and parent in {"preference", "pending_preference", "saved_preference"} and item is not None:
                 yield "preference value"
