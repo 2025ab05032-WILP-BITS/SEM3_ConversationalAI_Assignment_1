@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from service_mate.__main__ import main
 from service_mate.bill_review import BillReviewConversation
+from service_mate.llm import ModelSettings
 from service_mate.db import open_db
 from ui.backend import CustomerSession, DEMO_ACCOUNT, DEMO_DATE, UserConversation, demo_accounts, import_snapshot
 
@@ -82,7 +83,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertEqual(self.conversation.store.recent(), [])
 
     def test_user_chat_uses_one_transcript_for_reviews_and_meter_readings(self):
-        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         chat = UserConversation(service)
         self.assertIn("Reply exactly yes or no", chat.turn("Submit reading 5500"))
         self.assertIsNone(chat.review.draft)
@@ -92,12 +93,12 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("Reading submitted", chat.turn("Yes, please.", approval=approval))
         self.assertIn("reading shown on your meter", chat.turn(ISSUE))
         chat.turn("It’s the amount missing.")
-        self.assertIn("BR-1042", chat.turn("Yes, please."))
+        self.assertIn("BR-1042", chat.turn("yes"))
         self.assertIn("still open", chat.turn("Any update on that request?"))
         self.assertEqual(len(chat.messages), 7)
 
     def test_typed_review_and_preference_question_use_ollama_with_the_switch_on(self):
-        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, settings=ModelSettings(prompt="v4"), failure_rate=0.0)
         routes = ("bill_review", "preference_recall", "bill_review")
         responses = [
             BytesIO(json.dumps({"message": {"content": json.dumps({"route": route})},
@@ -122,7 +123,7 @@ class BillReviewTests(unittest.TestCase):
             reply = service.turn("It's the amount missing.", force_model=True)
             self.assertEqual(reply.outcomes, ("REVIEW_CONFIRMATION_REQUIRED",))
             self.assertEqual(service.account_view().requests, [])
-            reply = service.turn("Yes, please.", force_model=True)
+            reply = service.turn("yes", force_model=True)
             self.assertEqual(reply.outcomes, ("REVIEW_FILED",))
             self.assertEqual(service.transcript[-1].model_tokens, ())
             self.assertEqual(provider.call_count, 3)
@@ -131,7 +132,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("waiting for the missing kWh", messages[1][0]["content"])
 
     def test_typed_preference_recall_survives_model_failure_and_keeps_the_review(self):
-        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         with patch("service_mate.llm.urlopen", side_effect=TimeoutError) as provider:
             service.turn(ISSUE)
             provider.assert_not_called()
@@ -146,7 +147,7 @@ class BillReviewTests(unittest.TestCase):
             provider.assert_called_once()
 
     def test_general_correction_edit_status_and_cancellation(self):
-        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         chat = UserConversation(service)
         self.assertIn("2026-11", chat.turn("Show my November bill."))
         self.assertIn("What looks wrong", chat.turn("That looks wrong."))
@@ -157,8 +158,8 @@ class BillReviewTests(unittest.TestCase):
         self.assertEqual(service.account_view().requests, [])
 
         self.assertIn("Should I submit", chat.turn("Please fix my November bill because the tax is incorrect."))
-        self.assertIn("BR-1042", chat.turn("Go ahead."))
-        self.assertIn("already submitted as **BR-1042**", chat.turn("Go ahead."))
+        self.assertIn("BR-1042", chat.turn("yes"))
+        self.assertIn("already submitted as **BR-1042**", chat.turn("yes"))
         request, = service.account_view().requests
         self.assertEqual((request.kind, request.details, request.missing_kwh),
                          ("BILL_CORRECTION", "the tax is incorrect.", None))
@@ -171,14 +172,14 @@ class BillReviewTests(unittest.TestCase):
             output = StringIO()
             inputs = StringIO("\n".join(json.dumps({"text": text}) for text in messages) + "\n")
             args = ["chat", "--offline", "--io", "jsonl", "--db", str(self.database),
-                    "--customer", DEMO_ACCOUNT, "--date", DEMO_DATE.isoformat(),
+                    "--customer", DEMO_ACCOUNT, "--date", DEMO_DATE.isoformat(), "--failure-rate", "0",
                     "--log", str(self.root / "cli.jsonl")]
             with patch("sys.stdin", inputs), redirect_stdout(output):
                 self.assertEqual(main(args), 0)
             return [json.loads(line) for line in output.getvalue().splitlines()][1:]
 
         replies = run(["Show my November bill.", "You missed 42 units.", "The amount missing.",
-                       "Actually, make it 45 units.", "Yes, please.", "Yes, please."])
+                       "Actually, make it 45 units.", "yes", "yes"])
         self.assertEqual([reply["outcomes"][0] for reply in replies], [
             "BILL_FOUND", "REVIEW_MEANING_REQUIRED", "REVIEW_CONFIRMATION_REQUIRED",
             "REVIEW_CONFIRMATION_REQUIRED", "REVIEW_FILED", "REVIEW_ALREADY_FILED",

@@ -93,14 +93,15 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([row["tool"] for row in rows if row["event"] == "tool_end"],
                          ["get_bill", "prepare_reading", "submit_reading", "get_reading_receipt", "prepare_reading"])
 
-    def test_direct_cancel_is_audited_without_creating_a_circuit(self):
+    def test_prepare_and_cancel_use_independent_closed_circuits(self):
         interpreter = BillInterpreter()
         stream = StringIO()
         with write_database(self.database) as (connection, _):
             agent = Agent(connection, "C001", DAY, interpreter, AuditLog(stream, "cancel-test"))
             agent.turn("Submit reading 1235.")
             self.assertEqual(agent.turn("/cancel").outcomes, ("LOOKUP_CANCELED",))
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM tool_circuits").fetchone()[0], 0)
+            self.assertEqual(dict(connection.execute("SELECT tool_name, state FROM tool_circuits")),
+                             {"prepare_reading": "CLOSED", "cancel_reading": "CLOSED"})
         rows = [json.loads(line) for line in stream.getvalue().splitlines()]
         for event in ("tool_start", "tool_end"):
             self.assertEqual([row["tool"] for row in rows if row["event"] == event],

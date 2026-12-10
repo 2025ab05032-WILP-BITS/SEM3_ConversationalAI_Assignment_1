@@ -142,7 +142,7 @@ class BillingImportTests(unittest.TestCase):
         output = StringIO()
         chat = [
             "chat", "--db", str(self.database), "--customer", customer,
-            "--date", "2026-11-21", "--io", "jsonl", "--log", str(self.directory / "chat.jsonl"),
+            "--date", "2026-11-21", "--failure-rate", "0", "--io", "jsonl", "--log", str(self.directory / "chat.jsonl"),
         ]
         with (patch("service_mate.chat.OllamaInterpreter") as interpreter,
               patch("sys.stdin", inputs), redirect_stdout(output)):
@@ -152,7 +152,7 @@ class BillingImportTests(unittest.TestCase):
             )
             self.assertEqual(main(chat), 0)
         settings = interpreter.call_args.args[0]
-        self.assertEqual(settings.prompt, "v4")
+        self.assertEqual(settings.prompt, "v5")
         self.assertIn('"reading_submit"', OllamaInterpreter(settings).system)
         self.assertEqual(interpreter.return_value.complete.call_count, 1)
         self.assertIn("OUTAGE_CLEAR", output.getvalue())

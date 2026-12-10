@@ -19,7 +19,7 @@ class TestPlanTests(unittest.TestCase):
     def test_case_ids_schema_and_coverage(self):
         cases = json.loads(PLAN.read_text(encoding="utf-8"))
         markdown = (PLAN.parent / "test_plan.md").read_text(encoding="utf-8")
-        expected_ids = re.findall(r"^\| \x60([A-Z]\d{2})\x60 \|", markdown, re.MULTILINE)
+        expected_ids = re.findall(r"^\| \x60([A-Z]+\d{2})\x60 \|", markdown, re.MULTILINE)
         self.assertGreaterEqual(len(cases), 30)
         self.assertCountEqual([case["id"] for case in cases], expected_ids)
         self.assertEqual(len({case["id"] for case in cases}), len(cases))

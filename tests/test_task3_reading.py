@@ -64,11 +64,11 @@ class Task3ReadingTests(unittest.TestCase):
 
     def test_ui_reports_expiry_when_an_old_approval_is_used(self):
         logs = self.database.parent / "audit"
-        old_session = CustomerSession(self.database, logs, "C001", DAY)
+        old_session = CustomerSession(self.database, logs, "C001", DAY, failure_rate=0.0)
         old_session.turn("Submit reading 1235.")
         approval = old_session.account_view().approval_target
         self.assertIsNotNone(approval)
-        new_session = CustomerSession(self.database, logs, "C001", date(2026, 11, 29))
+        new_session = CustomerSession(self.database, logs, "C001", date(2026, 11, 29), failure_rate=0.0)
         self.assertIsNone(new_session.account_view().approval_target)
         reply = new_session.turn("yes", approval=approval)
         self.assertEqual(reply.outcomes[0], "READING_EXPIRED")

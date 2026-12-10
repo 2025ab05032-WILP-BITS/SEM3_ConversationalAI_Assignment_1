@@ -86,7 +86,7 @@ def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: boo
         receipt = get_reading_receipt(conn, CUSTOMER, operation_id) if operation_id else None
 
     audit = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    attempts = [event for event in audit if event["event"] == "tool_attempt"]
+    attempts = [event for event in audit if event["event"] == "tool_attempt" and event["tool"] == "submit_reading"]
     tool_ends = [event for event in audit
                  if event["event"] == "tool_end" and event["tool"] == "submit_reading"]
     receipt_found = receipt is not None and receipt.code is Outcome.READING_RECEIPT_FOUND
@@ -144,8 +144,8 @@ def main() -> int:
         and "Reading submitted." in retry["customer_replies"][0]["text"]
         and not circuit["receipt_found"] and circuit["new_readings"] == circuit["new_service_episodes"] == 0
         and len(circuit["customer_replies"]) == 2
-        and all("couldn't confirm" in reply["text"] and "No receipt is available." in reply["text"]
-                for reply in circuit["customer_replies"])
+        and "was not saved" in circuit["customer_replies"][0]["text"]
+        and "Nothing was changed" in circuit["customer_replies"][1]["text"]
     )
     rows = [
         {

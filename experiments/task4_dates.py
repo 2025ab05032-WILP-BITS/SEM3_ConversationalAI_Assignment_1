@@ -12,7 +12,7 @@ from ui.backend import CustomerSession
 
 
 def run(database: Path, logs: Path, day: date, phase: int) -> dict:
-    session = CustomerSession(database, logs, "2453076000", day)
+    session = CustomerSession(database, logs, "2453076000", day, failure_rate=0.0)
     checks = []
 
     def exercise(label: str, text: str, expected: tuple[str, ...], plan=None, *, approval=None):

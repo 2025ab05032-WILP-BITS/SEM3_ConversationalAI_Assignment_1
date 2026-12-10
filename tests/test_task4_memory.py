@@ -102,7 +102,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["turn_index"] for row in relevance], [2, 3])
 
     def test_comparison_rejects_later_duplicate_and_measures_each_window(self):
-        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         sequence = ("bill_lookup", "outage", "outage", "outage", "bill_lookup", "outage")
         for turn_index, service in enumerate(sequence, 1):
@@ -129,7 +129,7 @@ class MemoryStoreTests(unittest.TestCase):
                 self.assertEqual(json.loads(payload["prompt"]), window.entries)
 
     def test_relevance_can_retain_an_early_outage_that_recency_evicts(self):
-        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "outage")
         memory.record_turn(2, DAY, "bill_lookup")
@@ -142,7 +142,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["turn_index"] for row in windows["relevance"].omitted], [2])
 
     def test_comparison_and_account_history_are_session_and_customer_scoped(self):
-        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         self.memory(session=session.session_id).record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
         self.memory(session="same-customer").record_turn(2, DAY, "outage", ("OUTAGE_ACTIVE",))
         self.memory("C002", session.session_id).record_turn(3, DAY, "outage", ("OUTAGE_ACTIVE",))
@@ -154,7 +154,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["summary_code"] for row in session.account_view().history], ["bill_lookup"])
 
     def test_recall_evaluation_works_with_sqlite_closed(self):
-        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "outage", ("OUTAGE_ACTIVE",))
         memory.record_turn(2, DAY, "bill_lookup", ("BILL_FOUND",))
@@ -188,7 +188,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(relevance["token_count_error"])
 
     def test_recall_requires_all_turns_before_the_first_retained_service(self):
-        session = CustomerSession(self.db, self.folder, "C001", DAY)
+        session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "conversation")
         memory.record_turn(3, DAY, "bill_lookup")

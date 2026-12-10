@@ -5,6 +5,7 @@ Each JSONL event has `schema_version`, `event_id` (session ID plus event sequenc
 | Event | Fields in addition to the common fields |
 | --- | --- |
 | `session_started` | `customer_ref` is the first 12 hex digits of SHA-256 over `servicemate:` plus the normalized customer ID. `session_date` is the simulated YYYY-MM-DD date. Depending on the entry point, configuration fields are `source`, `interpreter`, `mode`, `model`, `prompt` (version), `prompt_sha256`, `few_shot`, `temperature`, `seed`, `failure_rate`, `failure_seed`, and `failure_scripts`. |
+| `failure_policy_changed` | `failure_rate` and `failure_seed` identify a change to the UI's fault simulation policy. |
 | `session_ended` | Ends a process or interactive session. The common turn index identifies the last turn. |
 | `turn_start` | Marks the start of an agent turn. `source` is optional. |
 | `model_start` | `call_id` pairs with `model_end`. `attempt` counts interpretation attempts, `input_chars` is the input length, and optional `purpose` identifies conversation routing. |
@@ -13,7 +14,7 @@ Each JSONL event has `schema_version`, `event_id` (session ID plus event sequenc
 | `decision` | `code` describes a routing or action decision. Optional `action_index` identifies the plan step and `intents` lists intent kinds. `grounding` names text, history or preference sources. `MEMORY_SCRUBBED` carries the affected row count. |
 | `tool_start` | `tool` and `call_id` identify a logical invocation. Legacy review events may omit the ID. |
 | `tool_attempt` | `tool`, `call_id`, `attempt` (one-based within the invocation), `status` (`SUCCESS`, `FAILED`, `RECOVERED`, or `RECONCILIATION_FAILED`), `probe` (circuit probe), `fault` (simulated fault, if any), and `error` (exception type, if any). |
-| `tool_end` | `tool`, `call_id`, `code` (business or service result), `attempts`, `latency_ms`, and `model_tokens` (zero). `repeated_action` marks a retry of a previously failed logical action within the turn. Direct calls include `status`; legacy review events may provide only `tool` and `code`. A blocked invocation has zero attempts and code `CIRCUIT_OPEN`. |
+| `tool_end` | `tool`, `call_id`, `code` (business or service result), `attempts`, `latency_ms`, and `model_tokens` (zero). `repeated_action` marks a retry of a previously failed logical action within the turn. Direct calls include `status`; legacy review events may provide only `tool` and `code`. A blocked invocation has zero attempts, code `CIRCUIT_OPEN`, and `retry_after_seconds`. Authoritative local checks set `backend` to false. |
 | `circuit_opened` | `tool` and `call_id` identify the invocation that opened or reopened the circuit. |
 | `react_step` | `step` is the zero-based plan index, and `phase` is plan, act, observe, think, or respond. `tool`, `outcome_code`, `decision`, `reason_code`, and `llm_call_ids` describe the action or decision. Observation events also record `attempts` and `circuit_state`. |
 | `reading_reconciliation` | `code` is the receipt lookup outcome used to reconcile a timed-out write. |

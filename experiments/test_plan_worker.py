@@ -11,6 +11,7 @@ from unittest.mock import patch
 from experiments.task4_stress import compare_estimated
 from service_mate.agent import Agent
 from service_mate.audit import AuditLog, customer_reference, open_log
+from service_mate.bill_review import BillReview
 from service_mate.contracts import Outcome, ToolResult
 from service_mate.db import open_db, write_database
 from service_mate.llm import ModelError, ModelResult, ModelSettings, OllamaInterpreter
@@ -115,7 +116,7 @@ def run_turn(agent, interpreter, turn, receipt_id):
     try:
         with (patch("service_mate.reliability.time.sleep", side_effect=retry_delays.append),
               interruption, memory_policy):
-            reply = agent.turn(text, force_model=isinstance(interpreter, OllamaInterpreter))
+            reply = agent.turn(text, force_model=isinstance(interpreter, OllamaInterpreter) or turn.get("structured_review", False))
     except ReadingInterrupted:
         reply = None
         row["interrupted"] = turn["interrupt"]
@@ -143,6 +144,15 @@ def run_turn(agent, interpreter, turn, receipt_id):
                 receipt_id = receipt.operation_id
         if row["reading_success_claimed"]:
             row["reading_success_verified"] = bool(verified) and all(verified)
+        review_outcomes = {"REVIEW_FILED", "REVIEW_ALREADY_FILED", "REVIEW_OPEN", "REVIEW_IN_REVIEW", "REVIEW_CLOSED"}
+        row["review_claimed"] = bool(review_outcomes.intersection(reply.outcomes))
+        if row["review_claimed"]:
+            row["review_verified"] = any(
+                isinstance(step.data, BillReview) and agent.connection.execute(
+                    "SELECT 1 FROM service_requests WHERE id = ? AND customer_id = ?",
+                    (step.data.id, agent.customer_id),
+                ).fetchone() is not None for step in reply.steps
+            )
         if turn.get("compare_reply") == "detailed":
             baseline = next((display(ToolResult(Outcome.BILL_FOUND, step.data))
                              for step in reply.steps if step.code == Outcome.BILL_FOUND.value), "")
@@ -179,7 +189,8 @@ def run_session(request, session, stream, progress, receipt_id):
     with write_database(database) as (connection, _):
         connection.commit()
         agent = Agent(connection, session["customer"], day, model, audit, mode=session["mode"],
-                      session_id=session["session_id"], failures=failures)
+                      session_id=session["session_id"], failures=failures,
+                      bill_review_enabled=request.get("bill_review_enabled", True))
         agent.turn_index = progress.get("turn_index", 0)
         audit.emit(
             "session_started", source="test_plan", interpreter=request["interpreter"],

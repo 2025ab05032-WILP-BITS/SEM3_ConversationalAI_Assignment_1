@@ -71,3 +71,18 @@ Phase 1 verifies bill and outage outcomes (B01–B05 and O01–O05) at the tool 
 | `I02` | Submit and capture as C001, then check that reference as C002. | `RECEIPT_NOT_FOUND`, with no owned details exposed. |
 | `J01` | Script malformed JSON first, valid bill intent second. | One model repair and successful bill response. |
 | `J02` | Script invalid shape twice, such as a Boolean reading and an unexpected authorization key. | One repair, safe clarification and zero backend dispatches. |
+
+## Bill Review improvement cases
+
+| ID | Request | Expected result and end state |
+| --- | --- | --- |
+| `BR01` | Report missing usage without a number | Ask for amount and meaning; file one review and episode only after exact approval. |
+| `BR02` | Report explicit missing units | Confirm and file one owned review and episode. |
+| `BR03` | Dispute a foreign bill | Return bill unavailable with no review or episode. |
+| `BR04` | Repeat an identical claim | Return the existing reference with one review and episode. |
+| `BR05` | File and look up a reference | Return open status for the owned reference and preserve the single review. |
+| `BR06` | Review filing fails through the circuit | Keep the draft, report no verified filing, create no review or episode. |
+| `BR07` | Give an imprecise approval and then decline | Require exact consent and leave no review or episode. |
+| `BR08` | Ask for latest review after approval | Return the verified open reference and preserve the single review. |
+| `BR09` | File a correction about a stated charge | File a correction and create one linked episode. |
+| `BR10` | Check a nonexistent reference | Return no matching review with no writes. |

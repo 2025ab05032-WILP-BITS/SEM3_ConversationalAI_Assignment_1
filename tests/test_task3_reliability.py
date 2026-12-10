@@ -181,7 +181,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         output = StringIO()
         args = [
             "chat", "--db", str(self.db), "--customer", "C001", "--date", DAY.isoformat(),
-            "--model", "test-model", "--io", "jsonl", "--log", str(audit_path),
+            "--model", "test-model", "--io", "jsonl", "--log", str(audit_path), "--failure-rate", "0",
             *options,
         ]
         with (patch("service_mate.chat.OllamaInterpreter", return_value=interpreter),
@@ -264,7 +264,7 @@ class Task3ReliabilityTests(unittest.TestCase):
             self.assertEqual(self.connection.execute(
                 f"SELECT COUNT(*) FROM {table} WHERE operation_id = ?", (operation_id,),
             ).fetchone()[0], 1)
-        attempts = [event for event in audit if event["event"] == "tool_attempt"]
+        attempts = [event for event in audit if event["event"] == "tool_attempt" and event["tool"] == "submit_reading"]
         self.assertEqual(
             [(event["attempt"], event["status"], event["fault"]) for event in attempts],
             [(1, "RECOVERED", "commit-timeout")],
@@ -285,7 +285,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertEqual(write.call_count, 2)
         self.assertEqual(write.call_args_list[0], write.call_args_list[1])
         delay.assert_called_once_with(RETRY_DELAY_SECONDS)
-        attempts = [event for event in audit if event["event"] == "tool_attempt"]
+        attempts = [event for event in audit if event["event"] == "tool_attempt" and event["tool"] == "submit_reading"]
         self.assertEqual([event["status"] for event in attempts], ["FAILED", "SUCCESS"])
         self.assertIn("READING_RECEIPT_NOT_FOUND", [event.get("code") for event in audit])
 

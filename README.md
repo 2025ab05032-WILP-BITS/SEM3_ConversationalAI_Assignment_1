@@ -131,3 +131,9 @@ python -m experiments.log_metrics runtime/chat.jsonl --out runtime/chat-metrics.
 ```
 
 The test-plan runner creates an isolated database for each case and writes `results.jsonl`, per-case audit files, and JSON and Markdown summaries under `runtime/test-plan/`. Use `--ids` or `--category` to select cases and `--repeat` to rerun them. Scripted results exercise the application with controlled plans. Only the Ollama mode measures live model behavior. The runner records requested retry delays and advances circuit timestamps without waiting, so measured turn latency excludes the configured retry waits. See [the audit schema](docs/log_schema.md) for field definitions and metric recipes.
+
+## V34 runtime and bill review
+
+Interactive chat and Streamlit start with a 20% backend failure simulation and seed 34. Pass `--failure-rate 0` in the CLI or turn off the V34 simulation in the UI for deterministic demos. The simulation setting appears at session start. Use a fresh demo database for a clean circuit state.
+
+Use an exact `yes` or `no` to confirm or discard a bill review. The v5 prompt recognizes structured disputes and review lookups. See [V34 reliability](docs/v34_reliability.md) and [the Bill Review comparison](docs/own_improvement.md).

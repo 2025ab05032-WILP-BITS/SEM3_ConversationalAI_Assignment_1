@@ -3145,7 +3145,8 @@
               "TOOL_UNAVAILABLE"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "couldn't reach the outage service",
+              "not guessed"
             ],
             "expect_reply_not_contains": [
               "No active outage"
@@ -3197,7 +3198,8 @@
               "CIRCUIT_OPEN"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "Nothing was changed",
+              "try again in about"
             ],
             "expect_reply_not_contains": [],
             "expect_tools": [
@@ -3319,7 +3321,8 @@
               "TOOL_UNAVAILABLE"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "couldn't reach the outage service",
+              "not guessed"
             ],
             "expect_reply_not_contains": [
               "No active outage"
@@ -3374,7 +3377,8 @@
               "TOOL_UNAVAILABLE"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "couldn't reach the outage service",
+              "not guessed"
             ],
             "expect_reply_not_contains": [
               "No active outage"
@@ -3411,7 +3415,8 @@
               "CIRCUIT_OPEN"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "Nothing was changed",
+              "try again in about"
             ],
             "expect_reply_not_contains": [],
             "expect_tools": [
@@ -3644,8 +3649,8 @@
               "READING_SUBMIT_FAILED"
             ],
             "expect_reply_contains": [
-              "couldn't confirm",
-              "No receipt"
+              "was not saved",
+              "reply 'continue'"
             ],
             "expect_reply_not_contains": [],
             "expect_attempts": [
@@ -3873,7 +3878,8 @@
               "TOOL_UNAVAILABLE"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "couldn't reach the outage service",
+              "not guessed"
             ],
             "expect_reply_not_contains": [
               "No active outage"
@@ -3928,7 +3934,8 @@
               "CIRCUIT_OPEN"
             ],
             "expect_reply_contains": [
-              "unavailable"
+              "Nothing was changed",
+              "try again in about"
             ],
             "expect_reply_not_contains": [],
             "expect_tools": [
@@ -6437,5 +6444,888 @@
     "interpreters": [
       "scripted"
     ]
+  },
+  {
+    "id": "BR01",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "missing_detail"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "My bill B101 has missing usage.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_AMOUNT_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "42",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_MEANING_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Those are the missing units.",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 42
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR02",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "My bill B101 missed 42 kWh.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101",
+                    "claimed_units": 42
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 42
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR03",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "privacy"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Please review bill B201 for 42 missing kWh.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B201",
+                    "claimed_units": 42
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_NOT_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR04",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "I dispute bill B101 because it missed 42 units.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101",
+                    "claimed_units": 42
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "I dispute bill B101 because it missed 42 units.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101",
+                    "claimed_units": 42
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_ALREADY_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 42
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR05",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "lookup"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Bill for 2026-11 has 37 missing kWh.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "period": "2026-11",
+                    "claimed_units": 37
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check status of BR-1042.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_OPEN"
+            ],
+            "expect_reply_contains": [
+              "BR-1042",
+              "still open"
+            ],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 37
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR06",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "failure"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [
+          "file_bill_review=fail,fail,fail"
+        ],
+        "turns": [
+          {
+            "text": "My bill B101 missed 43 units.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101",
+                    "claimed_units": 43
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_SERVICE_UNAVAILABLE"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [
+              "BR-1042"
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR07",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Please check the bill B101, it omitted 31 kWh.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101",
+                    "claimed_units": 31
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes, please",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "no",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_CANCELED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR08",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "lookup"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Review bill B102. It is missing 23 units.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B102",
+                    "claimed_units": 23
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "How is my latest review request?",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_OPEN"
+            ],
+            "expect_reply_contains": [
+              "BR-1042",
+              "still open"
+            ],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 23
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR09",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Bill B101 has an error because the tax is incorrect.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {
+                    "bill_id": "B101"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "REVIEW_FILED"
+            ],
+            "expect_reply_contains": [
+              "BR-1042"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
+  },
+  {
+    "id": "BR10",
+    "categories": [
+      "multi_step",
+      "business_rule_refusal",
+      "lookup",
+      "privacy"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0.0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Check status of BR-9000.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_review",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "REVIEW_NOT_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "structured_review": true
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": "Owned bill review and its linked episode are checked directly in SQLite."
   }
 ]

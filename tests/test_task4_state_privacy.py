@@ -144,7 +144,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
             self.assertNotIn("WEST", log.getvalue())
 
     def test_ui_drops_forgotten_preference_from_transcript_and_context(self):
-        session = CustomerSession(self.database, self.folder / "audit", "C001", DAY)
+        session = CustomerSession(self.database, self.folder / "audit", "C001", DAY, failure_rate=0.0)
         session.turn("Remember West as my preferred area.")
         session.turn("yes", approval=session.account_view().approval_target)
         session.turn("Check West for an outage.", plan=(Intent(IntentKind.OUTAGE, area="WEST"),))
@@ -157,10 +157,10 @@ class Task4StatePrivacyTests(unittest.TestCase):
 
     def test_other_ui_session_invalidates_cached_preference_after_forget(self):
         logs = self.folder / "audit"
-        first = CustomerSession(self.database, logs, "C001", DAY)
+        first = CustomerSession(self.database, logs, "C001", DAY, failure_rate=0.0)
         first.turn("Remember West as my preferred area.")
         first.turn("yes", approval=first.account_view().approval_target)
-        other = UserConversation(CustomerSession(self.database, logs, "C001", DAY))
+        other = UserConversation(CustomerSession(self.database, logs, "C001", DAY, failure_rate=0.0))
         other.turn("What do you remember about me?")
         self.assertIn("WEST", repr(other.messages))
         first.turn("forget preferred area")

@@ -122,6 +122,8 @@ def compare_turn(turn, actual, events):
             mismatches.append("The bounded stress context lost protected fields or exceeded its estimated budget.")
     if turn.get("compare_reply") == "detailed" and not actual.get("additional_bill_detail"):
         mismatches.append("Saved detailed style did not add bill detail.")
+    if actual.get("review_claimed") and not actual.get("review_verified"):
+        mismatches.append("Reply claimed a bill review without a matching owned service request.")
     if actual.get("reading_success_claimed") and not actual.get("reading_success_verified"):
         mismatches.append("Reply claimed a saved reading without a verified committed operation and reading.")
     for check in actual.get("state", []):
@@ -167,6 +169,7 @@ def run_case(case, iteration, out_dir, args, unavailable):
     path.write_text("", encoding="utf-8")
     identity = {"id": case["id"], "categories": case["categories"], "dataset": case["dataset"],
                 "interpreter": args.interpreter, "repeat": iteration, "audit_file": str(path),
+                "bill_review": args.bill_review,
                 "mode": args.mode or (case["sessions"][0]["mode"] if case["sessions"] else None)}
     result = {**identity, "row_type": "case", "end_state": [], "metrics": None,
               "manual_checks": case.get("manual_checks", [])}
@@ -186,7 +189,7 @@ def run_case(case, iteration, out_dir, args, unavailable):
             build_database(database, case["dataset"])
             request = {"database": str(database), "audit": str(path), "interpreter": args.interpreter,
                        "model": args.model, "prompt": args.prompt, "base_url": args.base_url,
-                       "progress": {}, "receipt_id": None}
+                       "progress": {}, "receipt_id": None, "bill_review_enabled": args.bill_review == "on"}
             for batch in batches:
                 sessions = [{**session, "mode": args.mode or session["mode"]} for session in batch]
                 response, error = execute_batch({**request, "sessions": sessions})
@@ -265,9 +268,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=SCRIPTED_NOTE)
     parser.add_argument("--interpreter", choices=("scripted", "ollama"), default="scripted")
     parser.add_argument("--model", default=resolve_default_model())
-    parser.add_argument("--prompt", choices=("v1", "v2", "v3", "v4"), default="v4")
+    parser.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5"), default="v5")
     parser.add_argument("--ids", nargs="+", default=[], help="Case IDs, separated by commas or spaces.")
     parser.add_argument("--category", action="append", default=[], help="Filter by any of the listed categories.")
+    parser.add_argument("--bill-review", choices=("on", "off"), default="on")
     parser.add_argument("--mode", choices=("react", "plan", "baseline"), help="Override the case execution mode.")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--out-dir", type=Path)
