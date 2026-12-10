@@ -117,6 +117,8 @@ def compare_turn(turn, actual, events):
             mismatches.append(f"{field}: expected {turn[field]}, got {observed}.")
     if turn.get("compare_reply") == "detailed" and not actual.get("additional_bill_detail"):
         mismatches.append("Saved detailed style did not add bill detail.")
+    if actual.get("reading_success_claimed") and not actual.get("reading_success_verified"):
+        mismatches.append("Reply claimed a saved reading without a verified committed operation and reading.")
     for check in actual.get("state", []):
         if not check["pass"]:
             mismatches.append(f"Checkpoint expected {check['expect']!r}, got {check['actual']!r}.")
@@ -142,7 +144,11 @@ def turn_row(turn, observations, audit, identity):
     else:
         events = audit.get((actual.get("session_id"), actual.get("turn_index")), [])
         mismatches = compare_turn(turn, actual, events) if actual else ["No worker result for this turn."]
-        actual = {**actual, **summarize_turn(events)}
+        actual = {**actual, **summarize_turn(events),
+                  "tools": [row["tool"] for row in events if row["event"] == "tool_start"],
+                  "blocked_actions": sum(row["event"] == "tool_end"
+                                         and (row.get("repeated_action") or row.get("code") == "CIRCUIT_OPEN")
+                                         for row in events)}
         kind = "clock" if "advance_circuit_clock_seconds" in turn else "message"
     expected = {key: value for key, value in turn.items() if key.startswith("expect_")}
     actual = {key: value for key, value in actual.items() if key != "reply"}
@@ -155,7 +161,8 @@ def run_case(case, iteration, out_dir, args, unavailable):
     path = out_dir / "audit" / f"{name}.jsonl"
     path.write_text("", encoding="utf-8")
     identity = {"id": case["id"], "categories": case["categories"], "dataset": case["dataset"],
-                "interpreter": args.interpreter, "repeat": iteration, "audit_file": str(path)}
+                "interpreter": args.interpreter, "repeat": iteration, "audit_file": str(path),
+                "mode": args.mode or (case["sessions"][0]["mode"] if case["sessions"] else None)}
     result = {**identity, "row_type": "case", "end_state": [], "metrics": None,
               "manual_checks": case.get("manual_checks", [])}
     if case["automation"] == "manual":
@@ -176,7 +183,8 @@ def run_case(case, iteration, out_dir, args, unavailable):
                        "model": args.model, "prompt": args.prompt, "base_url": args.base_url,
                        "progress": {}, "receipt_id": None}
             for batch in batches:
-                response, error = execute_batch({**request, "sessions": batch})
+                sessions = [{**session, "mode": args.mode or session["mode"]} for session in batch]
+                response, error = execute_batch({**request, "sessions": sessions})
                 if error:
                     mismatches.append(error)
                     break
@@ -208,7 +216,7 @@ def write_summary(out_dir, cases, args):
         for category in case["categories"]:
             categories[category][case["status"]] += 1
     summary = {"interpreter": args.interpreter, "model": args.model if args.interpreter == "ollama" else None,
-               "prompt": args.prompt, "totals": totals, "categories": categories, "cases": cases}
+               "prompt": args.prompt, "mode": args.mode, "totals": totals, "categories": categories, "cases": cases}
     if args.interpreter == "scripted":
         summary["note"] = SCRIPTED_NOTE
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -255,6 +263,7 @@ def main(argv=None):
     parser.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")
     parser.add_argument("--ids", nargs="+", default=[], help="Case IDs, separated by commas or spaces.")
     parser.add_argument("--category", action="append", default=[], help="Filter by any of the listed categories.")
+    parser.add_argument("--mode", choices=("react", "plan", "baseline"), help="Override the case execution mode.")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--out-dir", type=Path)
     args = parser.parse_args(argv)

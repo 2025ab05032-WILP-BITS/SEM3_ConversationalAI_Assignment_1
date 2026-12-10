@@ -54,6 +54,16 @@ class TestPlanTests(unittest.TestCase):
         self.assertTrue(any("forget" in turn for turn in turns))
         self.assertTrue(any("last service" in turn for turn in turns))
 
+    def test_agent_business_rules_and_scope_cases(self):
+        runtime = ROOT / "runtime"
+        runtime.mkdir(exist_ok=True)
+        ids = "R04,R05,R06,R07,R08,R10,R11,R12,X01,X02,X03"
+        with tempfile.TemporaryDirectory(dir=runtime) as directory, redirect_stdout(StringIO()):
+            status = main(["--interpreter", "scripted", "--ids", ids, "--out-dir", directory])
+            report = json.loads((Path(directory) / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(status, 0, report)
+        self.assertEqual(report["totals"], {"pass": len(ids.split(","))})
+
     def test_scripted_subset_and_real_restart(self):
         runtime = ROOT / "runtime"
         runtime.mkdir(exist_ok=True)

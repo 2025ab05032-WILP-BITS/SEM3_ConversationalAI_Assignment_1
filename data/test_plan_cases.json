@@ -1331,7 +1331,7 @@
         "expect": 1235
       }
     ],
-    "notes": "The terminal-style Agent should return the existing receipt when approval or the reading request is repeated."
+    "notes": "Repeated approval and repeated identical readings return the existing receipt."
   },
   {
     "id": "R10",
@@ -1531,7 +1531,10 @@
               "READING_CONFIRMATION_REQUIRED"
             ],
             "expect_reply_contains": [
-              "Reply exactly yes or no"
+              "1235",
+              "M001",
+              "2026-11-20",
+              "Reply yes to submit or no to discard."
             ],
             "expect_reply_not_contains": [],
             "expect_tools": [],
@@ -1742,7 +1745,29 @@
         ]
       }
     ],
-    "end_state": [],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
     "notes": ""
   },
   {
@@ -1800,7 +1825,29 @@
         ]
       }
     ],
-    "end_state": [],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
     "notes": ""
   },
   {
@@ -1856,7 +1903,29 @@
         ]
       }
     ],
-    "end_state": [],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
     "notes": ""
   },
   {
@@ -1936,7 +2005,10 @@
               "Reading submitted",
               "Receipt"
             ],
-            "expect_reply_not_contains": []
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "submit_reading"
+            ]
           }
         ]
       }
@@ -2057,6 +2129,26 @@
                 "event": "circuit_opened",
                 "tool": "get_outage"
               }
+            ],
+            "scripted_replans": [
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              },
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              },
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              }
             ]
           }
         ]
@@ -2069,6 +2161,27 @@
           "get_outage"
         ],
         "expect": "OPEN"
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
       }
     ],
     "notes": ""
@@ -2146,12 +2259,610 @@
                 "status": "SUCCESS",
                 "probe": false
               }
+            ],
+            "scripted_replans": [
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              }
             ]
           }
         ]
       }
     ],
-    "end_state": [],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M07",
+    "categories": [
+      "multi_step",
+      "multi_request"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "If there is no outage in East, submit reading 1235 and show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                },
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1235
+                  },
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                },
+                {
+                  "kind": "bill_lookup",
+                  "args": {},
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR",
+              "READING_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_outage",
+              "prepare_reading"
+            ],
+            "state": [
+              {
+                "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+                "params": [
+                  "C001"
+                ],
+                "expect": 1
+              },
+              {
+                "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+                "params": [
+                  "C001"
+                ],
+                "expect": 0
+              }
+            ]
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "READING_SUBMITTED",
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "submit_reading",
+              "get_bill"
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 2
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": "COMMITTED"
+      },
+      {
+        "sql": "SELECT value_kwh FROM readings JOIN meters USING (meter_id) WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+        "params": [
+          "C001"
+        ],
+        "expect": 1235
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M08",
+    "categories": [
+      "multi_step",
+      "multi_request",
+      "failure"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [
+          "get_outage=ok,fail,fail,fail"
+        ],
+        "turns": [
+          {
+            "text": "Check outages in East and North. If there is an outage in North, show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "North"
+                  }
+                },
+                {
+                  "kind": "bill_lookup",
+                  "args": {},
+                  "when": {
+                    "after": 1,
+                    "condition": "outage_active"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR",
+              "TOOL_UNAVAILABLE",
+              "CONDITION_UNKNOWN"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_outage",
+              "get_outage"
+            ],
+            "scripted_replans": [
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              },
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M09",
+    "categories": [
+      "multi_step",
+      "multi_request",
+      "lookup"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Show my latest bill and check outages in North and East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "North"
+                  }
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND",
+              "OUTAGE_ACTIVE",
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_bill",
+              "get_outage",
+              "get_outage"
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M10",
+    "categories": [
+      "multi_step",
+      "multi_request",
+      "missing_detail"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Show my latest bill and check for a power outage.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND",
+              "AREA_REQUIRED"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_bill"
+            ]
+          },
+          {
+            "text": "East",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_outage"
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M11",
+    "categories": [
+      "multi_step",
+      "multi_request",
+      "business_rule_refusal"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Check East for an outage. If there is an outage, submit reading 1235.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                },
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1235
+                  },
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_active"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR",
+              "CONDITION_NOT_MET"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_outage"
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
+    "notes": ""
+  },
+  {
+    "id": "M12",
+    "categories": [
+      "multi_step",
+      "multi_request",
+      "business_rule_refusal",
+      "recovery"
+    ],
+    "dataset": "seed",
+    "customer": "C001",
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "same",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "If there is no outage in East, submit reading 1199 and show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                },
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1199
+                  },
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                },
+                {
+                  "kind": "bill_lookup",
+                  "args": {},
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR",
+              "READING_INVALID",
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "expect_tools": [
+              "get_outage",
+              "prepare_reading",
+              "get_bill"
+            ],
+            "scripted_replans": [
+              {
+                "decision": "continue",
+                "reason_code": "TOOL_FAILED_TRY_INDEPENDENT",
+                "new_steps": [],
+                "question_code": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "end_state": [
+      {
+        "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 1
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      },
+      {
+        "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+        "params": [
+          "C001"
+        ],
+        "expect": 0
+      }
+    ],
     "notes": ""
   },
   {
