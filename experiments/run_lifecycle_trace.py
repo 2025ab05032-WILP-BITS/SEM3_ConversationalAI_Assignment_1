@@ -1,6 +1,7 @@
 """Capture real ServiceMate CLI replies and render lifecycle evidence from its audit."""
 
 import argparse
+from datetime import date
 from hashlib import sha256
 import json
 import os
@@ -11,8 +12,12 @@ import subprocess
 import sys
 
 from experiments.log_metrics import read_audit
-from service_mate.db import open_db
-from service_mate.llm import DEFAULT_URL, ModelError, _request, resolve_default_model
+from service_mate.agent import Agent
+from service_mate.audit import AuditLog, customer_reference, open_log
+from service_mate.db import open_db, write_database
+from service_mate.intents import parse_plan
+from service_mate.llm import DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, _request, resolve_default_model
+from service_mate.reliability import FailureSimulator
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,8 +77,9 @@ def scenario_messages(name, value, *, alternate=False):
         ]
     if name == "confirmed-reading":
         return [f"Submit reading {value}", "yes"]
-    return ["Check North for an outage. If there is an outage, show my latest bill. Also check South for an outage."] \
-        if not alternate else ["Check for outages in North and South. Show my latest bill only if North has an outage."]
+    if not alternate:
+        return ["Check North for an outage. If it is active, show my latest bill. Separately, check for an outage in South."]
+    return ["Is there an outage in North? If so, show my latest bill. Also tell me whether South has an outage."]
 
 
 def accept_scenario(name, replies, events):
@@ -109,6 +115,33 @@ def capture(messages, database, audit, model, name):
     if ACCOUNT.encode() in audit.read_bytes():
         raise ValueError("The audit contains the raw synthetic customer identifier.")
     return replies, events
+
+
+def capture_guided_failure(text, database, audit, model, url):
+    """Use the same guided-plan entry point as Streamlit with live Ollama replanning."""
+    settings = ModelSettings(model=model, prompt="v5", base_url=url)
+    interpreter = OllamaInterpreter(settings)
+    interpreter.check_available()
+    with write_database(database) as (connection, _), open_log(audit) as stream:
+        logger = AuditLog(stream, database.parent.name)
+        logger.emit("session_started", source="task1_guided", customer_ref=customer_reference(ACCOUNT),
+                    session_date=SESSION_DAY, model=model, prompt=settings.prompt, prompt_sha256=interpreter.prompt_hash,
+                    token_count_cache=settings.token_count_cache, mode="react", temperature=settings.temperature,
+                    seed=settings.seed, few_shot=settings.few_shot, failure_rate=0,
+                    failure_scripts=["get_outage=fail,fail,fail"])
+        agent = Agent(connection, ACCOUNT, date.fromisoformat(SESSION_DAY), interpreter, logger,
+                      failures=FailureSimulator(scripts=("get_outage=fail,fail,fail",)))
+        plan = parse_plan(json.dumps({"intents": [
+            {"kind": "outage_lookup", "args": {"area": "NORTH"}},
+            {"kind": "bill_lookup", "args": {}, "when": {"after": 0, "condition": "outage_active"}},
+            {"kind": "outage_lookup", "args": {"area": "SOUTH"}},
+        ]}), text, agent.areas)
+        reply = agent.turn(text, plan=plan)
+        logger.emit("session_ended", turn_index=agent.turn_index)
+    events = list(read_audit(audit))
+    if ACCOUNT.encode() in audit.read_bytes():
+        raise ValueError("The audit contains the raw synthetic customer identifier.")
+    return [{"text": reply.text, "outcomes": list(reply.outcomes)}], events
 
 
 def shown(value):
@@ -173,7 +206,12 @@ def render(name, metadata, messages, replies, events, audit):
         f"Prompt {session['prompt']} (SHA-256 {session['prompt_sha256']}) · session date {session['session_date']}",
         f"Token-count cache {shown(session['token_count_cache']).lower()} · "
         f"[Unedited audit]({audit.name}) · SHA-256 {sha256(audit.read_bytes()).hexdigest()}", "",
-        "## Synthetic CLI conversation", "",
+        "## Synthetic conversation", "",
+        *(
+            ["The structured start used the production guided-plan interface after the free-text attempts failed "
+             "validation or hit a provider error. Replanning below uses the live Ollama interpreter.", ""]
+            if session.get("source") == "task1_guided" else []
+        ),
     ]
     for index, (message, reply) in enumerate(zip(messages, replies, strict=True), start=1):
         lines.extend([f"**Turn {index} request**", "", f"> {message}", "", "**ServiceMate reply**", "",
@@ -181,7 +219,7 @@ def render(name, metadata, messages, replies, events, audit):
     lines.extend([
         "## Audit timeline", "",
         "The audit records intent kinds, tool names and outcome codes. Case details and reply text above come "
-        "from the synthetic CLI conversation. Tool arguments are outside the audit schema.", "",
+        "from the synthetic conversation. Tool arguments are outside the audit schema.", "",
         "| Turn | Stage | Activity | Outcome | Call ID | Input tokens | Output tokens | Elapsed ms |",
         "|---|---|---|---|---|---:|---:|---:|",
         *event_rows(events),
@@ -237,6 +275,16 @@ def run(args):
             if passed:
                 break
             print(f"Observed a different outcome in {name} attempt {number}. Audit kept under {capture_dir}.", flush=True)
+        if not passed and name == "failure-adaptation":
+            print("Capturing a guided failure adaptation with live Ollama", flush=True)
+            capture_dir = scratch / "failure-adaptation-guided"
+            capture_dir.mkdir()
+            database = capture_dir / "case.sqlite"
+            audit = capture_dir / f"{name}.audit.jsonl"
+            copyfile(fixture, database)
+            messages = scenario_messages(name, value)
+            replies, events = capture_guided_failure(messages[0], database, audit, model, url)
+            passed = accept_scenario(name, replies, events)
         if name == "confirmed-reading" and passed:
             verify_reading(database, value)
         target = output / audit.name
