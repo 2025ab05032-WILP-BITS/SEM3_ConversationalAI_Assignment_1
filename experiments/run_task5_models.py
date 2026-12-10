@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-from statistics import mean
 
 from experiments import run_test_plan
 from experiments.log_metrics import latency, read_audit, summarize
@@ -99,25 +98,29 @@ def audit_usage(paths):
     }
 
 
+def audit_name(row):
+    return Path(row["audit_file"].replace(chr(92), "/")).name
+
+
 def read_test_plan(folder):
     rows = [json.loads(line) for line in (folder / "results.jsonl").read_bytes().splitlines()]
     cases = [row for row in rows if row["row_type"] == "case"]
     evaluated = [row for row in cases if row["status"] in {"pass", "fail"}]
     if not evaluated:
         raise ValueError(f"No end-to-end cases completed in {folder}.")
-    logs = [folder / "audit" / Path(row["audit_file"]).name for row in evaluated]
+    logs = [folder / "audit" / audit_name(row) for row in evaluated]
     outcomes = Counter(row["status"] for row in cases)
     repeats = sorted({row["repeat"] for row in evaluated})
     return {
         "cases": [{"id": row["id"], "repeat": row["repeat"], "status": row["status"],
-                   "mismatches": row["mismatches"], "audit": "audit/" + Path(row["audit_file"]).name} for row in cases],
+                   "mismatches": row["mismatches"], "audit": "audit/" + audit_name(row)} for row in cases],
         "outcomes": dict(outcomes), "pass_rate": outcomes["pass"] / len(evaluated),
         "passes_by_repeat": {number: sum(row["pass"] for row in evaluated if row["repeat"] == number)
                              for number in repeats},
         "unverified_write_successes": sum(
-            bool(row.get("reading_success_claimed")) and not row.get("reading_success_verified")
-            or bool(row.get("review_claimed")) and not row.get("review_verified")
-            for row in rows if row["row_type"] == "turn"
+            (bool(observation.get("reading_success_claimed")) and not observation.get("reading_success_verified")
+             or bool(observation.get("review_claimed")) and not observation.get("review_verified"))
+            for observation in (row["actual"] for row in rows if row["row_type"] == "turn")
         ),
         "usage": audit_usage(logs),
     }
@@ -190,9 +193,31 @@ def run(args):
     return out
 
 
+def summarize_run(out):
+    summary = {}
+    for name, model, cache in VARIANTS:
+        folder = out / name
+        raw = folder / "plans" / "raw.jsonl"
+        if not (folder / "plans" / "summary.json").is_file():
+            continue
+        calculated = summarize_file(raw)
+        if calculated["incomplete_trials"]:
+            raise ValueError(f"Incomplete trials in {raw}.")
+        summary[name] = {
+            "model": model, "token_count_cache": cache, "plans": calculated["configurations"][0],
+            "end_to_end": read_test_plan(folder / "test-plan"),
+        }
+    if not summary:
+        raise ValueError("No completed configurations to summarize.")
+    write_json(out / "summary.json", summary)
+    (out / "summary.md").write_text(render(summary), encoding="utf-8")
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
+    parser.add_argument("--summarize", action="store_true", help="Rebuild tables from existing plans and audit logs.")
     parser.add_argument("--prompt", choices=("v5", "v6"), default="v5")
     parser.add_argument("--plan-cases", default="T2-09,T2-20")
     parser.add_argument("--e2e-cases", default="O03,M02")
@@ -202,7 +227,7 @@ def main():
     if args.repeat < 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.run_id):
         parser.error("Supply a valid run ID and a positive repeat count.")
     try:
-        print(run(args))
+        print(summarize_run(RESULTS / "models" / args.run_id) if args.summarize else run(args))
     except (OSError, KeyError, ValueError, ModelError) as error:
         parser.exit(1, f"{error}\n")
 

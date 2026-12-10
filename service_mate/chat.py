@@ -188,6 +188,7 @@ def run_chat(args: argparse.Namespace) -> int:
                 "session_started", customer_ref=customer_reference(agent.customer_id),
                 session_date=session_date.isoformat(), model=None if args.offline else settings.model, prompt=settings.prompt,
                 prompt_sha256=None if args.offline else interpreter.prompt_hash, few_shot=settings.few_shot,
+                token_count_cache=settings.token_count_cache,
                 temperature=settings.temperature, seed=settings.seed, mode=args.mode,
                 failure_rate=args.failure_rate, failure_seed=args.failure_seed,
                 failure_scripts=args.failure_script, bill_review_enabled=args.bill_review_enabled,
