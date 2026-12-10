@@ -1,5 +1,6 @@
 """Ollama HTTP client for read-only intent interpretation."""
 
+from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+from threading import Lock
 from time import monotonic
 from typing import Callable, Protocol
 from uuid import uuid4
@@ -19,6 +21,7 @@ PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 DEFAULT_MODEL = "qwen2.5:3b"
 DEFAULT_URL = "http://127.0.0.1:11434"
 MAX_RESPONSE_BYTES = 128 * 1024
+TOKEN_COUNT_CACHE_SIZE = 256
 MODEL_TAG = re.compile(r"[A-Za-z0-9_.:/-]{1,150}")
 
 
@@ -83,6 +86,7 @@ class ModelSettings:
     format_json: bool = True
     steps: bool = False
     purpose_settings: dict[str, GenerationSettings] = field(default_factory=dict)
+    token_count_cache: bool = False
 
     def __post_init__(self):
         if self.context_tokens < 256 or not 0 < self.reply_tokens < self.context_tokens - 64:
@@ -235,6 +239,8 @@ class OllamaInterpreter:
     def __init__(self, settings: ModelSettings, on_llm_call: LLMCallHandler | None = None):
         self.settings = settings
         self.on_llm_call = on_llm_call
+        self._token_counts: OrderedDict[bytes, int] = OrderedDict()
+        self._token_count_lock = Lock()
         self._audit_context = ContextVar("ollama_audit_context", default=(None, None))
         self.prompt_version = f"{settings.prompt}_steps" if settings.steps else settings.prompt
         self.system = (PROMPTS / f"system_{self.prompt_version}.txt").read_text(encoding="utf-8").strip()
@@ -348,6 +354,21 @@ class OllamaInterpreter:
             steps=steps,
         )
 
+    def _cached_token_count(self, value: str, timeout: float, audit: dict) -> int:
+        # This cache belongs to one model client and contains digests and counts only.
+        key = sha256(value.encode("utf-8")).digest()
+        with self._token_count_lock:
+            if key in self._token_counts:
+                self._token_counts.move_to_end(key)
+                return self._token_counts[key]
+        count = measure_prompt_tokens(self.settings, value, timeout=timeout, **audit)
+        with self._token_count_lock:
+            self._token_counts[key] = count
+            self._token_counts.move_to_end(key)
+            if len(self._token_counts) > TOKEN_COUNT_CACHE_SIZE:
+                self._token_counts.popitem(last=False)
+        return count
+
     def complete_with_context(self, text: str, *, repair_code: str | None, timeout: float,
                               context: dict, retry: bool = False) -> ModelResult:
         """Assemble and measure protected and optional prompt parts."""
@@ -366,7 +387,10 @@ class OllamaInterpreter:
             return remaining
 
         def measure(value):
-            return measure_prompt_tokens(self.settings, value, timeout=time_remaining(), **audit)
+            remaining = time_remaining()
+            if self.settings.token_count_cache:
+                return self._cached_token_count(value, remaining, audit)
+            return measure_prompt_tokens(self.settings, value, timeout=remaining, **audit)
 
         system_tokens = measure(self.system)
         parts = {
@@ -380,7 +404,7 @@ class OllamaInterpreter:
         counts = {}
         for name, value in parts.items():
             counts[name] = measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-        # Component counts include the serialized keys; reserve additional framing for the JSON wrapper.
+        # Reserve room for chat framing. The combined context is counted separately by the trimmer.
         framing_reserve = 64  # Allow for provider chat-role and JSON framing tokens.
         purpose = "repair" if repair_code is not None or retry else "interpret"
         reply_tokens = self.settings.generation_for(purpose).num_predict
@@ -401,6 +425,9 @@ class OllamaInterpreter:
                              f"Previous plan rejected with {repair_code}. Return a corrected JSON plan."})
         messages.append({"role": "user", "content": text})
         result = self._complete_chat(messages, time_remaining(), purpose=purpose, steps=self.settings.steps)
+        if (self.settings.token_count_cache and result.input_tokens is not None
+                and result.input_tokens > self.settings.context_tokens - reply_tokens):
+            raise ModelError("PROMPT_CORE_EXCEEDS_BUDGET", "Ollama exceeded the available input token budget.")
         return replace(
             result,
             prompt_parts={**final_counts, "system_rules": system_tokens,

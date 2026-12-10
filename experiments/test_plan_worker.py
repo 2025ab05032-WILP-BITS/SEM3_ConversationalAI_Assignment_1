@@ -179,7 +179,10 @@ def run_session(request, session, stream, progress, receipt_id):
             failures.scripts[tool].extend(remaining)
 
     scripted = request["interpreter"] == "scripted"
-    settings = ModelSettings(model=request["model"], prompt=request["prompt"], base_url=request["base_url"])
+    settings = ModelSettings(
+        model=request["model"], prompt=request["prompt"], base_url=request["base_url"],
+        few_shot=request.get("few_shot", False), token_count_cache=request.get("token_count_cache", False),
+    )
     if scripted:
         scripted_class = ScriptedReplanner if any("scripted_replans" in turn for turn in session["turns"]) else ScriptedInterpreter
         model = scripted_class()
@@ -198,6 +201,7 @@ def run_session(request, session, stream, progress, receipt_id):
             mode=session["mode"], prompt=settings.prompt, model=None if scripted else settings.model,
             prompt_sha256=None if scripted else model.prompt_hash, temperature=settings.temperature,
             seed=settings.seed, few_shot=settings.few_shot, failure_rate=session["failure_rate"],
+            token_count_cache=settings.token_count_cache,
             failure_seed=session.get("failure_seed", 34), failure_scripts=session["failure_scripts"],
         )
         for turn in session["turns"]:

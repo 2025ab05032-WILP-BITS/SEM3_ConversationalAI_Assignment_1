@@ -1,2 +1,5 @@
 # Task 2 summaries record the SHA-256 of the exact raw bytes.
 experiments/results/task2/**/raw.jsonl -text
+
+# Task 5 records hashes of raw benchmark inputs.
+experiments/results/task5/**/*.jsonl -text

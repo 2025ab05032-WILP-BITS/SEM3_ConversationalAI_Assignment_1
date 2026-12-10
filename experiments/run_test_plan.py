@@ -189,7 +189,8 @@ def run_case(case, iteration, out_dir, args, unavailable):
             build_database(database, case["dataset"])
             request = {"database": str(database), "audit": str(path), "interpreter": args.interpreter,
                        "model": args.model, "prompt": args.prompt, "base_url": args.base_url,
-                       "progress": {}, "receipt_id": None, "bill_review_enabled": args.bill_review == "on"}
+                       "progress": {}, "receipt_id": None, "bill_review_enabled": args.bill_review == "on",
+                       "few_shot": args.few_shot, "token_count_cache": args.token_count_cache}
             for batch in batches:
                 sessions = [{**session, "mode": args.mode or session["mode"]} for session in batch]
                 response, error = execute_batch({**request, "sessions": sessions})
@@ -275,6 +276,8 @@ def main(argv=None):
     parser.add_argument("--mode", choices=("react", "plan", "baseline"), help="Override the case execution mode.")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--out-dir", type=Path)
+    parser.add_argument("--few-shot", action="store_true")
+    parser.add_argument("--token-count-cache", action="store_true")
     args = parser.parse_args(argv)
     if args.repeat < 1 or not MODEL_TAG.fullmatch(args.model):
         parser.error("Supply a positive --repeat and a valid --model tag.")

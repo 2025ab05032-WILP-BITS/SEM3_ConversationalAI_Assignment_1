@@ -49,6 +49,8 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--context-tokens", type=int, default=ModelSettings.context_tokens)
     chat.add_argument("--reply-tokens", type=int, default=ModelSettings.reply_tokens)
     chat.add_argument("--few-shot", action="store_true")
+    chat.add_argument("--token-count-cache", action="store_true",
+                      help="Reuse exact Ollama token counts within the chat session.")
     chat.add_argument("--temperature", type=float, default=0.0)
     chat.add_argument("--seed", type=int, default=34)
     chat.add_argument("--mode", choices=("react", "plan", "baseline"), default="react")
@@ -78,7 +80,7 @@ def _settings(args: argparse.Namespace) -> ModelSettings:
     return ModelSettings(
         model=model, base_url=args.ollama_url, prompt=args.prompt,
         few_shot=args.few_shot, temperature=args.temperature, seed=args.seed,
-        context_tokens=args.context_tokens, reply_tokens=args.reply_tokens,
+        context_tokens=args.context_tokens, reply_tokens=args.reply_tokens, token_count_cache=args.token_count_cache,
     )
 
 
