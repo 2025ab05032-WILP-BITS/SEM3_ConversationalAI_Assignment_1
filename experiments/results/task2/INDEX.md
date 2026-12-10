@@ -9,10 +9,12 @@ The [legacy archive](legacy_qwen3_4b/README.md) preserves earlier raw rows and t
 | [approaches-v5-core](approaches-v5-core/summary.json) | Prompting comparison | 19 | [Raw](approaches-v5-core/raw.jsonl) · [Summary](approaches-v5-core/summary.md) |
 | [v6-core](v6-core/summary.json) | Matched v6 comparison | 5 | [Raw](v6-core/raw.jsonl) · [Summary](v6-core/summary.md) |
 | [recovery-core](recovery-core/summary.json) | Injected recovery cases | 20 | [Raw](recovery-core/raw.jsonl) · [Summary](recovery-core/summary.md) |
+| [recovery-natural](recovery-natural/summary.json) | Replayed first-attempt natural failures | 45 | [Raw](recovery-natural/raw.jsonl) · [Summary](recovery-natural/summary.md) |
 | [settings-interpret-core](settings-interpret-core/summary.json) | Interpretation temperatures and seeds | 9 | [Raw](settings-interpret-core/raw.jsonl) · [Summary](settings-interpret-core/summary.md) |
 | [settings-react-core](settings-react-core/summary.json) | ReAct temperatures and seeds | 9 | [Raw](settings-react-core/raw.jsonl) · [Summary](settings-react-core/summary.md) |
 | [settings-interpret-format](settings-interpret-format/summary.json) | Interpretation prediction budget and JSON mode | 6 | [Raw](settings-interpret-format/raw.jsonl) · [Summary](settings-interpret-format/summary.md) |
 | [settings-react-limits](settings-react-limits/summary.json) | ReAct prediction budget | 3 | [Raw](settings-react-limits/raw.jsonl) · [Summary](settings-react-limits/summary.md) |
+| [lineage-core](lineage-core/summary.json) | Historical prompt comparison | 12 | [Raw](lineage-core/raw.jsonl) · [Summary](lineage-core/summary.md) |
 
 The steps run loaded the prompt before a trailing-space cleanup. The original system text is available in the [steps prompt snapshot](approaches-v5-core/steps_prompt_snapshot.json).
 
@@ -26,6 +28,8 @@ python -m experiments.run_task2 --run-id settings-interpret-core --approaches fe
 python -m experiments.run_task2 --run-id settings-react-core --approaches zero_shot --purpose react_replan --cases T2R-03 --recovery none --temperatures 0,0.3,0.7 --seeds 34,35,36 --num-predict 256
 python -m experiments.run_task2 --run-id settings-interpret-format --approaches few_shot --cases T2-20 --recovery none --num-predict 128,256,512 --format-json on,off
 python -m experiments.run_task2 --run-id settings-react-limits --approaches zero_shot --purpose react_replan --cases T2R-03 --recovery none --num-predict 128,256,512
+python -m experiments.run_task2 --run-id lineage-core --prompts v1,v2,v3,v4,v5 --approaches zero_shot --cases T2-01,T2-09 --supported-only
+python -m experiments.run_task2 --run-id recovery-natural --approaches few_shot --cases T2-43 --recovery repair_with_code,plain_retry,none --replay-invalid experiments/results/task2/approaches-v5-core/raw.jsonl experiments/results/task2/v6-core/raw.jsonl
 ~~~
 
 These runs use focused case subsets. The larger planned runs below use the full case set.

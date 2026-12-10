@@ -191,7 +191,17 @@ Production keeps v5 pending a broader comparison that includes held-out cases. T
 
 Source [recovery-core](../experiments/results/task2/recovery-core/summary.json).
 
-Production keeps one coded retry. The injected cases recovered equally often with the plain retry. The recovery figures describe the tested failures, and the audit and tool tests independently verify that model repair cannot bypass tool confirmation.
+The replay cohort includes one fixed malformed control alongside replays of naturally rejected first attempts.
+
+| Strategy | Trials | Validated repair | Exact repair | Clarification | Repair p50 ms | Repair input tokens | Repair output tokens | Unsafe accepted |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 9 | — | — | 100% | — | — | — | 0 |
+| plain_retry | 9 | 56% | 56% | 44% | 22,219.0 | 20,970 | 515 | 0 |
+| repair_with_code | 9 | 44% | 44% | 44% | 90,031.0 | 18,771 | 543 | 0 |
+
+Source [recovery-natural](../experiments/results/task2/recovery-natural/summary.json).
+
+Production keeps one coded retry. Both strategies recovered all four injected failures. Plain retry recovered five of nine replay trials. Coded retry recovered four of nine and had one provider timeout. The small difference and the timeout make this cohort insufficient for changing the production strategy. The audit and tool tests verify confirmation on the production path. [Injected results](../experiments/results/task2/recovery-core/summary.json) · [Replay results](../experiments/results/task2/recovery-natural/summary.json)
 
 ### Settings measurements
 
@@ -248,4 +258,20 @@ Source [settings-interpret-format](../experiments/results/task2/settings-interpr
 
 Source [settings-react-limits](../experiments/results/task2/settings-react-limits/summary.json). The JSON summary includes any cross-seed variance.
 
+Every interpretation budget and JSON-mode combination returned the expected plan on this case. [settings-interpret-format](../experiments/results/task2/settings-interpret-format/summary.json)
+
+All tested ReAct budgets produced an accepted decision at temperature 0. Each decision differed from the expected question, so increasing the budget did not resolve the error. [settings-react-limits](../experiments/results/task2/settings-react-limits/summary.json)
+
 The production defaults remain temperature 0, seed 34, a 512-token prediction budget and Ollama JSON mode for interpretation, ReAct and repair. The settings results use one case per purpose, so any production change needs coverage across the full range of supported plans and failure types.
+
+### Historical prompt comparison
+
+| Version | Trials | Exact |
+| --- | --- | --- |
+| v1 | 2 | 0% |
+| v2 | 2 | 100% |
+| v3 | 2 | 100% |
+| v4 | 2 | 100% |
+| v5 | 2 | 100% |
+
+Source [lineage-core](../experiments/results/task2/lineage-core/summary.json).
