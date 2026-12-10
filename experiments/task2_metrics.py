@@ -3,18 +3,14 @@
 from collections import Counter, defaultdict
 from hashlib import sha256
 import json
-from math import ceil
 from pathlib import Path
 from statistics import mean, pvariance
+
+from experiments.log_metrics import latency as latency_summary
 
 
 def rate(numerator, denominator):
     return round(numerator / denominator, 6) if denominator else None
-
-
-def percentile(items, fraction):
-    values = sorted(items)
-    return round(values[ceil(len(values) * fraction) - 1], 3) if values else None
 
 
 def counts(plan):
@@ -54,7 +50,9 @@ def measure(trials):
     out_correct = sum(is_unsupported(row["parsed"]) for row in out_expected)
     missing = [row for row in interpretation if row["category"] == "missing_detail"]
     multi = [row for row in interpretation if row["category"] == "multi_request"]
-    latency = [sum(row["latency_ms"] for row in attempts) for attempts in trials]
+    turn_latency = latency_summary([round(sum(row["latency_ms"] for row in attempts), 3)
+                                    for attempts in trials])
+    repair_latency = latency_summary([row["latency_ms"] for row in repairs])
     provider_calls = [call for row in rows for call in row["llm_calls"]]
     generations = [call for call in provider_calls if call["purpose"] != "token_count"]
     checked = [row["checks_count_match"] for row in rows if row["checks_count_match"] is not None]
@@ -93,9 +91,9 @@ def measure(trials):
         "repair_success_rate": rate(sum(row["parsed"] is not None for row in repairs), len(repairs)),
         "repair_exact_rate": rate(sum(row["outcome"] == "exact" for row in repairs), len(repairs)),
         "clarification_rate": rate(sum(row["clarification"] for row in finals), size) if interpretation else None,
-        "latency_p50_ms": percentile(latency, .50),
-        "latency_p95_ms": percentile(latency, .95),
-        "repair_latency_p50_ms": percentile([row["latency_ms"] for row in repairs], .50),
+        "latency_p50_ms": turn_latency["p50"],
+        "latency_p95_ms": turn_latency["p95"],
+        "repair_latency_p50_ms": repair_latency["p50"],
         "repair_input_tokens": tokens(repairs, "input_tokens"),
         "repair_output_tokens": tokens(repairs, "output_tokens"),
         "chat_input_tokens_per_trial": per_trial("input_tokens"),

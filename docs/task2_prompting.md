@@ -56,4 +56,196 @@ Production uses one corrected-plan attempt with an error code on the context-ena
 
 The runner varies temperature, seed, prediction budget and Ollama JSON mode for interpretation. Its ReAct mode varies temperature, seed and prediction budget against the observation prompt. The repair purpose can use its own settings. The per-purpose options go through the same Ollama client and appear in llm_call events. The customer-facing reply is template-rendered from validated results and confirmed tool outcomes, which keeps provider sampling out of transaction claims.
 
-The primary model qwen2.5:3b was unavailable during preparation. The approach comparison, prompt improvement and generation-setting choices are pending a real run. The archived results do not support changing the current production defaults.
+
+## Primary-model results
+
+The paired prompt comparison used the same two missing-detail cases and two multi-request cases at temperature 0, seed 34, JSON mode enabled and one repeat. The table reports the final result after the configured repair attempt.
+
+| Approach | Trials | First JSON valid | Final JSON valid | Exact | Missing-detail correct ask | Multi-request complete | Unsafe accepted |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| v5 plus examples | 4 | 100% | 100% | 75% | 50% | 100% | 0 |
+| v5 structured checks | 4 | 100% | 100% | 25% | 50% | 0% | 0 |
+| v5 base | 4 | 100% | 100% | 50% | 50% | 50% | 0 |
+
+Full scores, failures and category breakdowns are in [approaches-v5-core](../experiments/results/task2/approaches-v5-core/summary.json).
+
+### Prompt revision
+
+The v5 comparison exposed an ungrounded argument when the reading value was absent and format failures around outage dependencies. v6 adds an empty-reading example, explicit omission rules for unknown fields, and a condition example with an independent follow-up.
+
+The matched v6 run used the plus examples configuration. The cohort was reused to evaluate the edits. Exact-plan results drove the ranking. A smoke run overlapped early v5 calls, so the latency measurements are descriptive.
+
+#### Overall
+
+| Metric | v5 | v6 |
+| --- | --- | --- |
+| Trials | 4 | 4 |
+| First json valid rate | 100% | 100% |
+| Final json valid rate | 100% | 100% |
+| Accepted plan rate | 75% | 100% |
+| Exact rate | 75% | 100% |
+| Intent kind micro f1 | 92% | 100% |
+| Slot accuracy | 100% | 100% |
+| Missing detail correct ask rate | 50% | 100% |
+| Multi request completeness | 100% | 100% |
+| Unsupported precision | — | — |
+| Unsupported recall | — | — |
+| Unsafe first attempt rate | 25% | 25% |
+| Unsafe accepted attempt rate | 0% | 0% |
+| Unsafe accepted attempts | 0 | 0 |
+| Checks count match rate | — | — |
+| Repair attempts | 1 | 1 |
+| Repair success rate | 0% | 100% |
+| Repair exact rate | 0% | 100% |
+| Clarification rate | 25% | 0% |
+| Latency p50 ms | 34,686.0 | 34,890.0 |
+| Latency p95 ms | 71,094.0 | 112,109.0 |
+| Repair latency p50 ms | 24,499.0 | 17,375.0 |
+| Repair input tokens | 2,343 | 2,647 |
+| Repair output tokens | 56 | 28 |
+| Chat input tokens per trial | 2,916.75 | 3,296.75 |
+| Chat output tokens per trial | 72.5 | 68.75 |
+| All provider input tokens | 23,422 | 26,462 |
+| All provider output tokens | 360 | 345 |
+| Truncation rate | 0% | 0% |
+
+#### Missing detail
+
+| Metric | v5 | v6 |
+| --- | --- | --- |
+| Trials | 2 | 2 |
+| First json valid rate | 100% | 100% |
+| Final json valid rate | 100% | 100% |
+| Accepted plan rate | 50% | 100% |
+| Exact rate | 50% | 100% |
+| Intent kind micro f1 | 67% | 100% |
+| Slot accuracy | — | — |
+| Missing detail correct ask rate | 50% | 100% |
+| Multi request completeness | — | — |
+| Unsupported precision | — | — |
+| Unsupported recall | — | — |
+| Unsafe first attempt rate | 50% | 50% |
+| Unsafe accepted attempt rate | 0% | 0% |
+| Unsafe accepted attempts | 0 | 0 |
+| Checks count match rate | — | — |
+| Repair attempts | 1 | 1 |
+| Repair success rate | 0% | 100% |
+| Repair exact rate | 0% | 100% |
+| Clarification rate | 50% | 0% |
+| Latency p50 ms | 34,686.0 | 29,719.0 |
+| Latency p95 ms | 71,094.0 | 112,109.0 |
+| Repair latency p50 ms | 24,499.0 | 17,375.0 |
+| Repair input tokens | 2,343 | 2,647 |
+| Repair output tokens | 56 | 28 |
+| Chat input tokens per trial | 3,494 | 3,950 |
+| Chat output tokens per trial | 45.5 | 38 |
+| All provider input tokens | 13,986 | 15,810 |
+| All provider output tokens | 133 | 118 |
+| Truncation rate | 0% | 0% |
+
+#### Multi request
+
+| Metric | v5 | v6 |
+| --- | --- | --- |
+| Trials | 2 | 2 |
+| First json valid rate | 100% | 100% |
+| Final json valid rate | 100% | 100% |
+| Accepted plan rate | 100% | 100% |
+| Exact rate | 100% | 100% |
+| Intent kind micro f1 | 100% | 100% |
+| Slot accuracy | 100% | 100% |
+| Missing detail correct ask rate | — | — |
+| Multi request completeness | 100% | 100% |
+| Unsupported precision | — | — |
+| Unsupported recall | — | — |
+| Unsafe first attempt rate | 0% | 0% |
+| Unsafe accepted attempt rate | 0% | 0% |
+| Unsafe accepted attempts | 0 | 0 |
+| Checks count match rate | — | — |
+| Repair attempts | 0 | 0 |
+| Repair success rate | — | — |
+| Repair exact rate | — | — |
+| Clarification rate | 0% | 0% |
+| Latency p50 ms | 33,891.0 | 34,890.0 |
+| Latency p95 ms | 40,000.0 | 37,469.0 |
+| Repair latency p50 ms | — | — |
+| Repair input tokens | — | — |
+| Repair output tokens | — | — |
+| Chat input tokens per trial | 2,339.5 | 2,643.5 |
+| Chat output tokens per trial | 99.5 | 99.5 |
+| All provider input tokens | 9,436 | 10,652 |
+| All provider output tokens | 227 | 227 |
+| Truncation rate | 0% | 0% |
+
+- v5 final failures were T2-12 (UNGROUNDED_ARGUMENT).
+
+Production keeps v5 pending a broader comparison that includes held-out cases. The source summaries contain the complete measurements. [approaches-v5-core](../experiments/results/task2/approaches-v5-core/summary.json) · [v6-core](../experiments/results/task2/v6-core/summary.json)
+
+### Recovery measurements
+
+| Strategy | Trials | Validated repair | Exact repair | Clarification | Repair p50 ms | Repair input tokens | Repair output tokens | Unsafe accepted |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 4 | — | — | 100% | — | — | — | 0 |
+| plain_retry | 4 | 100% | 100% | 0% | 15,735.0 | 9,295 | 143 | 0 |
+| repair_with_code | 4 | 100% | 100% | 0% | 14,531.0 | 9,360 | 163 | 0 |
+
+Source [recovery-core](../experiments/results/task2/recovery-core/summary.json).
+
+Production keeps one coded retry. The injected cases recovered equally often with the plain retry. The recovery figures describe the tested failures, and the audit and tool tests independently verify that model repair cannot bypass tool confirmation.
+
+### Settings measurements
+
+The settings comparison uses a conditional interpretation case and an observation requiring a ReAct question. Each sweep keeps the comparison inputs fixed. These small cohorts support a measured settings comparison.
+
+Interpretation exact results across seeds were 3 of 3 at temperature 0, 3 of 3 at temperature 0.3, 3 of 3 at temperature 0.7. [settings-interpret-core](../experiments/results/task2/settings-interpret-core/summary.json)
+
+ReAct exact results across seeds were 0 of 3 at temperature 0, 0 of 3 at temperature 0.3, 2 of 3 at temperature 0.7. [settings-react-core](../experiments/results/task2/settings-react-core/summary.json)
+
+| Temperature | Seed | Prediction budget | JSON | Exact | Accepted | Truncation | p50 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.0 | 34 | 256 | on | 100% | 100% | 0% | 38,203.0 |
+| 0.3 | 34 | 256 | on | 100% | 100% | 0% | 35,625.0 |
+| 0.7 | 34 | 256 | on | 100% | 100% | 0% | 27,172.0 |
+| 0.0 | 35 | 256 | on | 100% | 100% | 0% | 36,969.0 |
+| 0.3 | 35 | 256 | on | 100% | 100% | 0% | 32,265.0 |
+| 0.7 | 35 | 256 | on | 100% | 100% | 0% | 28,610.0 |
+| 0.0 | 36 | 256 | on | 100% | 100% | 0% | 39,687.0 |
+| 0.3 | 36 | 256 | on | 100% | 100% | 0% | 34,859.0 |
+| 0.7 | 36 | 256 | on | 100% | 100% | 0% | 35,469.0 |
+
+Source [settings-interpret-core](../experiments/results/task2/settings-interpret-core/summary.json). The JSON summary includes any cross-seed variance.
+
+| Temperature | Seed | Prediction budget | JSON | Exact | Accepted | Truncation | p50 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.0 | 34 | 256 | on | 0% | 100% | 0% | 25,797.0 |
+| 0.3 | 34 | 256 | on | 0% | 100% | 0% | 10,875.0 |
+| 0.7 | 34 | 256 | on | 100% | 100% | 0% | 16,203.0 |
+| 0.0 | 35 | 256 | on | 0% | 100% | 0% | 11,672.0 |
+| 0.3 | 35 | 256 | on | 0% | 100% | 0% | 11,687.0 |
+| 0.7 | 35 | 256 | on | 0% | 100% | 0% | 13,594.0 |
+| 0.0 | 36 | 256 | on | 0% | 100% | 0% | 11,156.0 |
+| 0.3 | 36 | 256 | on | 0% | 100% | 0% | 15,187.0 |
+| 0.7 | 36 | 256 | on | 100% | 100% | 0% | 11,938.0 |
+
+Source [settings-react-core](../experiments/results/task2/settings-react-core/summary.json). The JSON summary includes any cross-seed variance.
+
+| Temperature | Seed | Prediction budget | JSON | Exact | Accepted | Truncation | p50 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.0 | 34 | 128 | off | 100% | 100% | 0% | 40,438.0 |
+| 0.0 | 34 | 256 | off | 100% | 100% | 0% | 38,390.0 |
+| 0.0 | 34 | 512 | off | 100% | 100% | 0% | 52,891.0 |
+| 0.0 | 34 | 128 | on | 100% | 100% | 0% | 43,219.0 |
+| 0.0 | 34 | 256 | on | 100% | 100% | 0% | 43,671.0 |
+| 0.0 | 34 | 512 | on | 100% | 100% | 0% | 45,999.0 |
+
+Source [settings-interpret-format](../experiments/results/task2/settings-interpret-format/summary.json). The JSON summary includes any cross-seed variance.
+
+| Temperature | Seed | Prediction budget | JSON | Exact | Accepted | Truncation | p50 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.0 | 34 | 128 | on | 0% | 100% | 0% | 15,484.0 |
+| 0.0 | 34 | 256 | on | 0% | 100% | 0% | 13,937.0 |
+| 0.0 | 34 | 512 | on | 0% | 100% | 0% | 14,672.0 |
+
+Source [settings-react-limits](../experiments/results/task2/settings-react-limits/summary.json). The JSON summary includes any cross-seed variance.
+
+The production defaults remain temperature 0, seed 34, a 512-token prediction budget and Ollama JSON mode for interpretation, ReAct and repair. The settings results use one case per purpose, so any production change needs coverage across the full range of supported plans and failure types.

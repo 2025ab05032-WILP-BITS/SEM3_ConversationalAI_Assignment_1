@@ -1,6 +1,34 @@
 # Task 2 evidence
 
-The [legacy archive](legacy_qwen3_4b/README.md) preserves earlier raw rows and their historical summary. No primary-model measurements have been recorded in this directory.
+The [legacy archive](legacy_qwen3_4b/README.md) preserves earlier raw rows and their historical summary. The live runs used the project primary model qwen2.5:3b.
+
+## Recorded runs
+
+| Run | Purpose | Attempt rows | Evidence |
+| --- | --- | --- | --- |
+| [approaches-v5-core](approaches-v5-core/summary.json) | Prompting comparison | 19 | [Raw](approaches-v5-core/raw.jsonl) · [Summary](approaches-v5-core/summary.md) |
+| [v6-core](v6-core/summary.json) | Matched v6 comparison | 5 | [Raw](v6-core/raw.jsonl) · [Summary](v6-core/summary.md) |
+| [recovery-core](recovery-core/summary.json) | Injected recovery cases | 20 | [Raw](recovery-core/raw.jsonl) · [Summary](recovery-core/summary.md) |
+| [settings-interpret-core](settings-interpret-core/summary.json) | Interpretation temperatures and seeds | 9 | [Raw](settings-interpret-core/raw.jsonl) · [Summary](settings-interpret-core/summary.md) |
+| [settings-react-core](settings-react-core/summary.json) | ReAct temperatures and seeds | 9 | [Raw](settings-react-core/raw.jsonl) · [Summary](settings-react-core/summary.md) |
+| [settings-interpret-format](settings-interpret-format/summary.json) | Interpretation prediction budget and JSON mode | 6 | [Raw](settings-interpret-format/raw.jsonl) · [Summary](settings-interpret-format/summary.md) |
+| [settings-react-limits](settings-react-limits/summary.json) | ReAct prediction budget | 3 | [Raw](settings-react-limits/raw.jsonl) · [Summary](settings-react-limits/summary.md) |
+
+The steps run loaded the prompt before a trailing-space cleanup. The original system text is available in the [steps prompt snapshot](approaches-v5-core/steps_prompt_snapshot.json).
+
+Commands used from the repository root
+
+~~~powershell
+python -m experiments.run_task2 --run-id approaches-v5-core --prompts v5 --approaches zero_shot,few_shot,steps --cases T2-09,T2-12,T2-20,T2-23 --repeat 1
+python -m experiments.run_task2 --run-id v6-core --prompts v6 --approaches few_shot --cases T2-09,T2-12,T2-20,T2-23 --repeat 1
+python -m experiments.run_task2 --run-id recovery-core --approaches few_shot --cases malformed_recovery --recovery repair_with_code,plain_retry,none
+python -m experiments.run_task2 --run-id settings-interpret-core --approaches few_shot --cases T2-20 --recovery none --temperatures 0,0.3,0.7 --seeds 34,35,36 --num-predict 256
+python -m experiments.run_task2 --run-id settings-react-core --approaches zero_shot --purpose react_replan --cases T2R-03 --recovery none --temperatures 0,0.3,0.7 --seeds 34,35,36 --num-predict 256
+python -m experiments.run_task2 --run-id settings-interpret-format --approaches few_shot --cases T2-20 --recovery none --num-predict 128,256,512 --format-json on,off
+python -m experiments.run_task2 --run-id settings-react-limits --approaches zero_shot --purpose react_replan --cases T2R-03 --recovery none --num-predict 128,256,512
+~~~
+
+These runs use focused case subsets. The larger planned runs below use the full case set.
 
 Run the following from the repository root in PowerShell. Start the local Ollama app, or run ollama serve in a separate terminal, then install the project model with ollama pull qwen2.5:3b. Verify the model with ollama list.
 
