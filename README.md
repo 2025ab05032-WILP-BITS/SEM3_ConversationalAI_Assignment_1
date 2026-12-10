@@ -34,18 +34,47 @@ python -m streamlit run app.py
 
 Open `http://127.0.0.1:8501` if it does not open automatically. The app imports the synthetic November 2026 snapshot into `runtime/streamlit/billing.sqlite` on first launch. Scenario runs create separate databases under `runtime/streamlit/scenarios`. The existing CLI uses its own database and log paths.
 
-For free-text interpretation, start Ollama and install `llama3.2:3b` with `ollama pull llama3.2:3b` if needed. Pick another installed model on **Demo & Evidence**, or set `SERVICEMATE_UI_MODEL` before launching. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory. Guided bill, outage, reading, receipt, and memory controls work with the database when Ollama is offline.
+For free-text interpretation, start Ollama and install `llama3.2:3b` with `ollama pull llama3.2:3b` if needed. Set `SERVICEMATE_UI_MODEL` before launching to choose the default model. **Developer → Demo & Evidence** can select a model for the developer session. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory.
 
-In **Chat**, turn on **Use Ollama for guided requests** to send guided bill, outage, and meter-reading requests through the selected model. Each reply shows the number of model calls and available token counts. Ollama interprets the request, and the service tools retrieve the records and enforce confirmation before a write. Turn the switch off for direct guided requests.
+In **Developer → Chat tools**, turn on **Use Ollama for chat and guided requests** to use the selected model for guided bill, outage, and meter-reading requests, as well as typed bill reviews, preference questions, and reading shortcuts. Each reply shows the number of model calls and available token counts. Confirmations, cancellations, and receipt lookups use direct handling.
 
-- **Chat** supports guided and free-text requests and reviews meter readings before approval.
-- **Bill Review** clarifies missing usage, asks before filing a review, and looks up saved requests by their BR reference or the latest request for the account. Try “My November bill looks wrong. You missed 42 units.” Demo review requests are stored locally alongside the selected billing database.
-- **My Service** shows the active account’s preferences, receipts, and service history.
-- **Demo & Evidence** starts dated sessions and runs reproducible backend checks. For the three required evidence scenes, use **Retry and save one reading**, **Reading confirmation after restart**, and **Memory across three dated sessions**. Download the generated JSONL for the report.
+- **User** provides one conversation for bills, outages, readings, receipts, preferences, and bill requests. Switch the synthetic **Account** in the sidebar. **My Service → Service Requests** lists the selected account's submitted requests.
+- **Developer** contains **Chat tools**, the guided **Bill Review** panel, **My Service**, and **Demo & Evidence**. For the three required evidence scenes, use **Retry and save one reading**, **Reading confirmation after restart**, and **Memory across three dated sessions**. Download the generated JSONL for the report.
 
-Use **Start a demo session** with **Keep current database** to revisit the same account on a different date. A browser refresh clears the visible transcript. Saved preferences, receipts, pending reading operations, and tool circuit state live in SQLite. Readings are demo data, and the account picker represents a synthetic identity switch for local presentation.
+Under **Developer → Demo & Evidence**, use **Start a demo session** with **Keep current database** to revisit the same account on a different date. User chat uses the standard demo date and its own conversation. Saved preferences, receipts, pending readings, and filed reviews survive a browser refresh in the selected SQLite database. Both account pickers use synthetic accounts.
 
 Preference proposals stay in the active session's memory and enter SQLite only after explicit approval. “What do you remember about me?” reports approved personal preferences; service requests are retained separately as operational history and can be queried with “What was my last service request?” Forgetting preferences deletes personal preference rows while retaining operational service history. The default Ollama budget is 8,192 context tokens with 512 reserved for generation; measured system rules, history, preferences, tool results, and the current turn are fitted within the remaining input budget.
+
+## Test bill corrections and missing usage
+
+Confirmed bill requests have a BR reference and start open for review. Their status is saved in the same SQLite database as the bill. Applying a revised charge is a separate billing step.
+
+### Command line
+
+```powershell
+python -m service_mate import-billing --db runtime/bill-requests-demo.sqlite --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
+python -m service_mate chat --offline --db runtime/bill-requests-demo.sqlite --customer 2453076000 --date 2026-11-21 --log runtime/bill-requests-demo.jsonl
+```
+
+Type these messages one at a time. The bill request workflow runs without Ollama.
+
+1. `Show my November bill.`
+2. `You missed 42 units.`
+3. `It's the amount missing.`
+4. `Actually, make it 45 units.`
+5. `Yes, please.`
+6. `Any update on that request?`
+
+Expect one open request for 45 kWh. The first reference in a fresh database is `BR-1042`. Use `/exit`, reopen chat with the same command, and type `Check BR-1042.` (or use the reference from your run).
+
+To test a general correction, type `My November bill is wrong.`, followed by `The fixed charge appears twice.` and `Go ahead.` Expect a separate open request.
+
+### Streamlit
+
+1. Launch the app with `python -m streamlit run app.py` and select **User → Chat**, account `2453076000`.
+2. Enter the same messages through the edit in step 4. Confirm with **Submit request** or by typing `Yes, please.`. Use **Edit details** to replace the details or **Cancel request** to discard the draft.
+3. Open **My Service → Service Requests** and check the reference, amount, and **Open** status.
+4. Open **Developer → Demo & Evidence → Scenario runner**. Choose **Bill correction and missing usage** and click **Run scenario**. The check uses a fresh database and displays the conversation, verification results, and downloadable audit files.
 
 ## Team implementation workflow
 

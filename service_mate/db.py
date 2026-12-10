@@ -10,8 +10,34 @@ from .contracts import BillStatus, normalize_code, parse_date, parse_period
 
 
 DEFAULT_SEED = Path(__file__).resolve().parent.parent / "data" / "seed.json"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 BUSY_TIMEOUT_MS = 3000
+
+SERVICE_REQUEST_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS service_requests (
+        id INTEGER PRIMARY KEY,
+        customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+        bill_id TEXT NOT NULL REFERENCES bills(bill_id),
+        kind TEXT NOT NULL CHECK (kind IN ('BILL_CORRECTION', 'MISSING_USAGE')),
+        details TEXT NOT NULL,
+        missing_kwh INTEGER,
+        status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_REVIEW', 'CLOSED')),
+        filed_on TEXT NOT NULL,
+        updated_on TEXT NOT NULL,
+        CHECK (
+            (kind = 'MISSING_USAGE' AND typeof(missing_kwh) = 'integer'
+             AND missing_kwh BETWEEN 1 AND 999999)
+            OR (kind = 'BILL_CORRECTION' AND missing_kwh IS NULL AND length(trim(details)) > 0)
+        )
+    )
+    """,
+    """CREATE UNIQUE INDEX IF NOT EXISTS requests_by_missing_usage
+       ON service_requests(customer_id, bill_id, missing_kwh) WHERE kind = 'MISSING_USAGE'""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS requests_by_correction
+       ON service_requests(customer_id, bill_id, details COLLATE NOCASE) WHERE kind = 'BILL_CORRECTION'""",
+    "CREATE INDEX IF NOT EXISTS requests_by_account ON service_requests(customer_id, id DESC)",
+)
 
 SCHEMA = (
     """
@@ -127,7 +153,30 @@ def _connection(path: Path, *, read_only: bool):
         connection.close()
 
 
-def _prepare_schema(connection: sqlite3.Connection) -> bool:
+def _migrate_bill_reviews(connection: sqlite3.Connection, path: Path) -> None:
+    legacy = path.with_name(f"{path.stem}-bill-reviews.sqlite")
+    if not legacy.is_file():
+        return
+    with _connection(legacy, read_only=True) as source:
+        columns = {row["name"] for row in source.execute("PRAGMA table_info(bill_reviews)")}
+        if not columns:
+            return
+        status = "status" if "status" in columns else "'OPEN'"
+        rows = source.execute(
+            f"""SELECT id, customer_id, bill_id, bill_period, missing_kwh, filed_on, {status} AS status
+                FROM bill_reviews ORDER BY id"""
+        )
+        connection.executemany(
+            """INSERT INTO service_requests
+                   (id, customer_id, bill_id, kind, details, missing_kwh, filed_on, updated_on, status)
+               SELECT ?, customer_id, bill_id, 'MISSING_USAGE', '', ?, ?, ?, ?
+               FROM bills WHERE customer_id = ? AND bill_id = ? AND period = ?""",
+            ((row["id"], row["missing_kwh"], row["filed_on"], row["filed_on"], row["status"],
+              row["customer_id"], row["bill_id"], row["bill_period"]) for row in rows),
+        )
+
+
+def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
         return False
@@ -148,7 +197,7 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
             raise DatabaseError("Choose an empty file or a ServiceMate database.")
         for statement in SCHEMA:
             connection.execute(statement)
-    elif version != 2:
+    elif version not in {2, 3}:
         raise DatabaseError(f"Unsupported database schema version {version}.")
 
     if version < 2:
@@ -222,6 +271,10 @@ def _prepare_schema(connection: sqlite3.Connection) -> bool:
     )
     for statement in runtime_tables:
         connection.execute(statement)
+    for statement in SERVICE_REQUEST_SCHEMA:
+        connection.execute(statement)
+    if version in {2, 3}:
+        _migrate_bill_reviews(connection, path)
     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return version == 0
 
@@ -230,7 +283,7 @@ def _clear_database(connection: sqlite3.Connection) -> None:
     # Delete dependent records before the rows they reference.
     delete_order = (
         "conversation_turns", "customer_preferences", "pending_preferences",
-        "service_episodes", "reading_operations", "tool_circuits", "billing_ledger",
+        "service_requests", "service_episodes", "reading_operations", "tool_circuits", "billing_ledger",
         "billing_imports", "readings", "bills", "meters", "customers", "outages", "areas",
     )
     tables = {
@@ -250,7 +303,7 @@ def write_database(path: Path, *, reset: bool = False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with _connection(path, read_only=False) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
-        created = _prepare_schema(connection)
+        created = _prepare_schema(connection, path)
         if reset and not created:
             _clear_database(connection)
         yield connection, created
@@ -283,6 +336,6 @@ def open_db(path: Path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 1:
             raise DatabaseError("Upgrade this version 1 database with init or import-billing first.")
-        if version not in {2, SCHEMA_VERSION}:
-            raise DatabaseError(f"Expected ServiceMate schema version 2 or {SCHEMA_VERSION}, got {version}.")
+        if version not in {2, 3, SCHEMA_VERSION}:
+            raise DatabaseError(f"Unsupported database schema version {version}.")
         yield connection

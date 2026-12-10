@@ -1,7 +1,6 @@
-"""Conversation and local storage for bill usage reviews."""
+"""Collect confirmed bill requests and look up their saved status."""
 
 from calendar import month_name
-from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -10,8 +9,8 @@ import sqlite3
 from uuid import uuid4
 
 from .audit import AuditLog, open_log
-from .contracts import Bill, parse_period
-from .db import DatabaseError, open_db
+from .contracts import Bill, normalize_code, parse_period
+from .db import DatabaseError, open_db, write_database
 from .tools import get_bill
 
 
@@ -21,9 +20,29 @@ ISO_PERIOD = re.compile(r"\b\d{4}-\d{2}(?![-\d])")
 BILL_ID = re.compile(r"\bB\d+\b", re.I)
 REFERENCE = re.compile(r"\bBR-(\d{1,16})\b", re.I)
 AMOUNT = re.compile(r"(?<![\w.,])([+-]?\d[\d,]*(?:\.\d+)?)\s*(?:kwh|units?)\b", re.I)
+USAGE_WORDS = re.compile(r"\b(?:usage|consumption|units?|kwh)\b", re.I)
+SIMPLE_BILL = re.compile(
+    rf"(?:please\s+)?(?:show(?: me)?|check|look up|can you show(?: me)?)\s+(?:my |the )?"
+    rf"(?:latest bill|bill(?: (?:for )?(?:{ISO_PERIOD.pattern}|{BILL_ID.pattern}))?"
+    rf"|(?:{'|'.join(MONTHS)})(?:\s+\d{{4}})? bill)[?!.]?", re.I,
+)
 STATUS = re.compile(r"\b(?:update|status|progress|still open|how is|what happened)\b", re.I)
+BILL_TOPIC = re.compile(r"\b(?:bills?|billing|invoices?)\b", re.I)
+BILL_ISSUE = re.compile(
+    r"\b(?:wrong|incorrect|dispute|overcharged|overbilled|mistake|error|correct(?:ion)?|fix"
+    r"|too (?:high|low)|charged (?:me )?twice|duplicate charge)\b", re.I,
+)
+REVIEW_TOPIC = re.compile(r"\b(?:reviews?|disputes?|requests?|cases?|corrections?)\b", re.I)
 METER_READING = re.compile(r"\b(?:meter|actual reading|reading shown|reading on the display)\b", re.I)
-MISSING_USAGE = re.compile(r"\b(?:missing|missed|difference|unbilled|underbilled|not included)\b", re.I)
+MISSING_USAGE = re.compile(
+    r"\b(?:missing|missed|unbilled|underbilled|not included"
+    r"|(?:add|left out|omitted)\b.{0,45}\b(?:units?|kwh|usage))\b",
+    re.I,
+)
+EDIT = re.compile(
+    r"^(?:actually[,.! ]*|edit\b|change\b|(?:the )?(?:amount|reason|details) (?:is|should be)\b|make it\b)"
+    r"\s*(?:it |the (?:amount|reason|details) )?(?:to\s+)?[ :]*", re.I,
+)
 AFFIRMATIVE = {"yes", "yes please", "yes submit it", "submit", "submit it", "please submit it", "confirm", "go ahead"}
 NEGATIVE = {"no", "no thanks", "cancel", "cancel it", "do not submit", "don t submit"}
 REFERENCE_OFFSET = 1041
@@ -33,72 +52,79 @@ REFERENCE_OFFSET = 1041
 class BillReview:
     id: int
     bill_period: str
-    missing_kwh: int
+    missing_kwh: int | None
     filed_on: str
     status: str
+    kind: str
+    details: str
 
     @property
     def reference(self) -> str:
         return f"BR-{self.id + REFERENCE_OFFSET}"
 
+    @property
+    def title(self) -> str:
+        return "Missing usage" if self.kind == "MISSING_USAGE" else "Bill correction"
+
+
+def list_bill_reviews(
+    connection: sqlite3.Connection, customer: str, number: int | None = None,
+) -> list[BillReview]:
+    rows = connection.execute(
+        """SELECT r.id, b.period, r.missing_kwh, r.filed_on, r.status, r.kind, r.details
+           FROM service_requests AS r JOIN bills AS b ON b.bill_id = r.bill_id
+           WHERE r.customer_id = ? AND (? IS NULL OR r.id = ?)
+           ORDER BY r.id DESC LIMIT 15""",
+        (customer, number, number),
+    )
+    return [BillReview(*row) for row in rows]
+
 
 @dataclass
 class ReviewDraft:
     bill: Bill
-    amount: int | None
+    kind: str
+    amount: int | None = None
+    details: str = ""
     missing_usage_confirmed: bool = False
 
     @property
-    def month(self) -> str:
-        return month_name[int(self.bill.period[-2:])]
+    def ready(self) -> bool:
+        if self.kind == "MISSING_USAGE":
+            return self.amount is not None and self.missing_usage_confirmed
+        return bool(self.details)
+
+    @property
+    def summary(self) -> str:
+        if self.kind == "MISSING_USAGE":
+            return f"{self.amount:,} kWh of missing usage"
+        return self.details
 
 
-class BillReviewStore:
-    def __init__(self, billing_database: Path, customer: str):
-        self.database = billing_database.resolve().with_name(f"{billing_database.stem}-bill-reviews.sqlite")
-        self.customer = customer
-
-    def file(self, bill: Bill, amount: int, day: date) -> tuple[BillReview, bool]:
-        if type(amount) is not int or not 1 <= amount <= 999999:
-            raise ValueError("Expected a positive whole number of kWh.")
-        with closing(sqlite3.connect(self.database)) as connection, connection:
-            connection.execute(
-                """CREATE TABLE IF NOT EXISTS bill_reviews (
-                       id INTEGER PRIMARY KEY,
-                       customer_id TEXT NOT NULL,
-                       bill_id TEXT NOT NULL,
-                       bill_period TEXT NOT NULL,
-                       missing_kwh INTEGER NOT NULL CHECK (missing_kwh BETWEEN 1 AND 999999),
-                       filed_on TEXT NOT NULL,
-                       status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_REVIEW', 'CLOSED')),
-                       UNIQUE (customer_id, bill_id, missing_kwh)
-                   )"""
-            )
-            created = connection.execute(
-                """INSERT INTO bill_reviews (customer_id, bill_id, bill_period, missing_kwh, filed_on)
-                   VALUES (?, ?, ?, ?, ?) ON CONFLICT (customer_id, bill_id, missing_kwh) DO NOTHING""",
-                (self.customer, bill.bill_id, bill.period, amount, day.isoformat()),
-            ).rowcount == 1
-            row = connection.execute(
-                """SELECT id, bill_period, missing_kwh, filed_on, status FROM bill_reviews
-                   WHERE customer_id = ? AND bill_id = ? AND missing_kwh = ?""",
-                (self.customer, bill.bill_id, amount),
-            ).fetchone()
-        return BillReview(*row), created
-
-    def recent(self, number: int | None = None) -> list[BillReview]:
-        if not self.database.is_file():
-            return []
-        with closing(sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)) as connection:
-            rows = connection.execute(
-                """SELECT id, bill_period, missing_kwh, filed_on, status FROM bill_reviews
-                   WHERE customer_id = ? AND (? IS NULL OR id = ?) ORDER BY id DESC LIMIT 8""",
-                (self.customer, number, number),
-            )
-            return [BillReview(*row) for row in rows]
+def _file_review(connection: sqlite3.Connection, customer: str, draft: ReviewDraft, day: date):
+    if not draft.ready:
+        raise ValueError("The request details must be complete before submission.")
+    with connection:
+        created = connection.execute(
+            """INSERT INTO service_requests
+                   (customer_id, bill_id, kind, details, missing_kwh, filed_on, updated_on)
+               SELECT customer_id, bill_id, ?, ?, ?, ?, ?
+               FROM bills WHERE bill_id = ? AND customer_id = ?
+               ON CONFLICT DO NOTHING""",
+            (draft.kind, draft.details, draft.amount, day.isoformat(), day.isoformat(),
+             draft.bill.bill_id, customer),
+        ).rowcount == 1
+        row = connection.execute(
+            """SELECT r.id, b.period, r.missing_kwh, r.filed_on, r.status, r.kind, r.details
+               FROM service_requests AS r JOIN bills AS b ON b.bill_id = r.bill_id
+               WHERE r.customer_id = ? AND r.bill_id = ? AND r.kind = ?
+                 AND r.missing_kwh IS ? AND r.details = ? COLLATE NOCASE""",
+            (customer, draft.bill.bill_id, draft.kind, draft.amount, draft.details),
+        ).fetchone()
+    return (BillReview(*row) if row else None), created
 
 
-def _period(text: str, day: date) -> str | None:
+def billing_period(text: str, day: date) -> str | None:
     if exact := ISO_PERIOD.search(text):
         return parse_period(exact[0])
     if named := NAMED_PERIOD.search(text):
@@ -108,68 +134,100 @@ def _period(text: str, day: date) -> str | None:
     return None
 
 
-def _amount(text: str) -> int:
+def _amount(text: str) -> int | None:
     values = {match[1].replace(",", "") for match in AMOUNT.finditer(text)}
     if len(values) > 1:
-        raise ValueError("Ask which amount to review.")
+        return None
     number = next(iter(values), text.strip())
-    if not re.fullmatch(r"[+]?[0-9]{1,6}", number) or not 1 <= int(number) <= 999999:
-        raise ValueError("Expected whole kWh.")
-    return int(number)
+    if not re.fullmatch(r"\+?[0-9]{1,6}", number):
+        return None
+    value = int(number)
+    return value if value > 0 else None
 
 
-class BillReviewConversation:
-    def __init__(self, billing_database: Path, customer: str, day: date, log_dir: Path):
-        self.billing_database = billing_database
-        self.customer = customer
-        self.day = day
-        self.store = BillReviewStore(billing_database, customer)
-        self.session_id = uuid4().hex
-        self.log = log_dir / f"{self.session_id}-bill-review.jsonl"
-        self.turn_index = 0
-        self.event_index = 0
-        self.draft: ReviewDraft | None = None
-        self.last_reference: int | None = None
+def review_choice(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.casefold()))
 
-    def turn(self, text: str) -> str:
-        text = text.strip()
-        if not text or len(text) > 1200:
-            return "Tell me what looks wrong on your bill, or ask for an update on a review request."
-        self.turn_index += 1
-        with open_log(self.log) as stream:
-            audit = AuditLog(stream, self.session_id)
-            audit.event_index = self.event_index
 
-            def trace(event, **fields):
-                audit.emit(event, turn_index=self.turn_index, **fields)
+@dataclass
+class BillReviewFlow:
+    """The structured context for a single customer's chat."""
 
-            try:
-                trace("turn_start", source="bill_review")
-                try:
-                    outcome, reply = self._respond(text, trace)
-                except (DatabaseError, sqlite3.Error):
-                    outcome = "REVIEW_SERVICE_UNAVAILABLE"
-                    reply = "I couldn’t verify the result. Check your review status before trying to submit again."
-                trace("reply", outcome_codes=(outcome,))
-                return reply
-            finally:
-                self.event_index = audit.event_index
+    last_bill: Bill | None = None
+    draft: ReviewDraft | None = None
+    pending_issue: str | None = None
+    last_reference: int | None = None
+    last_submission: BillReview | None = None
 
-    def _bill(self, trace, *, period: str | None = None, bill_id: str | None = None) -> Bill | None:
-        trace("tool_start", tool="get_bill")
+    @property
+    def pending(self) -> bool:
+        return self.draft is not None or self.pending_issue is not None
+
+    def handles(self, text: str) -> bool:
+        return self.pending or self.recognizes(text)
+
+    def recognizes(self, text: str) -> bool:
+        """Recognize an explicit review request without relying on a pending draft."""
+        return bool(
+            REFERENCE.search(text)
+            or (STATUS.search(text) and REVIEW_TOPIC.search(text))
+            or (self.last_reference is not None and re.fullmatch(r"any update[?.! ]*", text, re.I))
+            or (self.last_submission is not None and review_choice(text) in AFFIRMATIVE)
+            or (BILL_TOPIC.search(text) and (BILL_ISSUE.search(text) or MISSING_USAGE.search(text)))
+            or (MISSING_USAGE.search(text) and USAGE_WORDS.search(text))
+            or (self.last_bill is not None and re.match(
+                r"^(?:that (?:looks|is) wrong|(?:the )?(?:tax|arrears|charge|amount|rate) (?:is|looks) wrong)\b",
+                text, re.I))
+        )
+
+    @property
+    def stage(self) -> str | None:
+        if self.pending_issue is not None:
+            return "waiting for bill selection"
+        if self.draft is None:
+            return None
+        if self.draft.ready:
+            return "waiting for confirmation or an edit"
+        if self.draft.kind == "BILL_CORRECTION":
+            return "waiting for a description of the billing issue"
+        if self.draft.amount is None:
+            return "waiting for the missing kWh"
+        return "waiting to clarify missing kWh vs. the reading on the meter"
+
+    def respond(self, text, connection, customer, day, trace) -> tuple[str, str]:
+        command = review_choice(text)
+        reference = REFERENCE.search(text)
         try:
-            with open_db(self.billing_database) as connection:
-                result = get_bill(connection, self.customer, self.day, period=period, bill_id=bill_id)
-        except (DatabaseError, sqlite3.Error):
-            trace("tool_end", tool="get_bill", code="TOOL_UNAVAILABLE")
-            raise
-        trace("tool_end", tool="get_bill", code=result.code.value)
-        return result.data
+            if reference or (STATUS.search(text) and (REVIEW_TOPIC.search(text) or self.draft is None)):
+                latest = re.search(r"\b(?:latest|most recent)\b", text, re.I)
+                selected = (int(reference[1]) - REFERENCE_OFFSET if reference else
+                            None if latest else self.last_reference)
+                self.last_submission = None
+                return self._status(connection, customer, selected, bool(latest), trace)
+            if command in NEGATIVE and self.pending:
+                self.pending_issue = None
+                self.draft = None
+                return "REVIEW_CANCELED", "Canceled the bill review request."
+            if self.pending_issue is not None:
+                if not (BILL_ID.search(text) or ISO_PERIOD.search(text) or NAMED_PERIOD.search(text)
+                        or re.search(r"\blatest(?: bill)?\b", text, re.I)):
+                    return "BILL_PERIOD_REQUIRED", "Which bill should I review? Give me a month, a bill ID, or say ‘latest bill’."
+                return self._start(self.pending_issue, connection, customer, day, trace, bill_hint=text)
+            if self.draft is None:
+                if self.last_submission and command in AFFIRMATIVE:
+                    return "REVIEW_ALREADY_FILED", f"Your request was already submitted as **{self.last_submission.reference}**."
+                self.last_submission = None
+                if command in AFFIRMATIVE or command in NEGATIVE:
+                    return "NO_PENDING_REVIEW", "There’s no review waiting for confirmation. Tell me which bill looks wrong."
+                return self._start(text, connection, customer, day, trace)
+            return self._continue(text, command, connection, customer, day, trace)
+        except sqlite3.Error:
+            return "REVIEW_SERVICE_UNAVAILABLE", "I couldn’t verify the result. Check your request status before trying again."
 
-    def _status(self, reference: int | None, trace) -> tuple[str, str]:
+    def _status(self, connection, customer, reference, latest, trace):
         trace("tool_start", tool="get_bill_review")
         try:
-            reviews = self.store.recent(reference)
+            reviews = list_bill_reviews(connection, customer, reference)
         except sqlite3.Error:
             trace("tool_end", tool="get_bill_review", code="TOOL_UNAVAILABLE")
             raise
@@ -177,6 +235,10 @@ class BillReviewConversation:
             code = "REVIEW_NOT_FOUND"
             message = ("I couldn’t find that review request for this account." if reference is not None
                        else "There are no filed bill reviews for this account yet.")
+        elif len(reviews) > 1 and reference is None and not latest:
+            code = "REVIEW_REFERENCE_REQUIRED"
+            choices = ", ".join(f"{item.reference} ({item.title.lower()})" for item in reviews[:4])
+            message = f"Which request should I check? Your recent references are {choices}."
         else:
             review = reviews[0]
             self.last_reference = review.id
@@ -189,98 +251,167 @@ class BillReviewConversation:
         trace("tool_end", tool="get_bill_review", code=code)
         return code, message
 
-    def _submit(self, draft: ReviewDraft, trace) -> tuple[str, str]:
-        bill = self._bill(trace, bill_id=draft.bill.bill_id)
+    def _start(self, text, connection, customer, day, trace, *, bill_hint=None):
+        lookup = text if bill_hint is None else bill_hint
+        bill_id = BILL_ID.search(lookup)
+        try:
+            period = billing_period(lookup, day)
+        except ValueError:
+            self.pending_issue = text
+            return "BILL_PERIOD_REQUIRED", "Which billing month should I check? Use a month and year such as November 2026."
+        explicit = bill_id or period or re.search(r"\blatest(?: bill)?\b", lookup, re.I)
+        bill = self.last_bill if not explicit else None
         if bill is None:
-            self.draft = None
-            return "BILL_NOT_FOUND", "I can’t find that bill for this account. Please start a new review."
+            if not (explicit or BILL_TOPIC.search(text)):
+                self.pending_issue = text
+                return "BILL_PERIOD_REQUIRED", "Which bill should I review? Try “My November bill is missing 42 units.”"
+            trace("tool_start", tool="get_bill")
+            try:
+                result = get_bill(connection, customer, day, period=period, bill_id=bill_id[0] if bill_id else None)
+            except sqlite3.Error:
+                trace("tool_end", tool="get_bill", code="TOOL_UNAVAILABLE")
+                raise
+            trace("tool_end", tool="get_bill", code=result.code.value)
+            bill = result.data
+        if bill is None:
+            self.last_bill = None
+            return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Check the billing month or bill ID."
+        self.last_bill = bill
+        self.pending_issue = None
+        missing = MISSING_USAGE.search(text) and USAGE_WORDS.search(text)
+        kind = "MISSING_USAGE" if missing else "BILL_CORRECTION"
+        draft = self.draft = ReviewDraft(bill, kind, _amount(text) if missing else None)
+        if not missing and (reason := re.search(r"(?i)(?:\bbecause\s+|[.!]\s+)(.+)$", text)):
+            draft.details = " ".join(reason[1].split())
+        code, question = self._question(draft)
+        return code, f"I found your {bill.period} bill. {question}"
+
+    def _continue(self, text, command, connection, customer, day, trace):
+        draft = self.draft
+        if command in AFFIRMATIVE:
+            if draft.ready:
+                return self._submit(draft, connection, customer, day, trace)
+            return self._question(draft)
+        change = EDIT.match(text)
+        if change:
+            text = text[change.end():].strip()
+            if not text:
+                if draft.kind == "MISSING_USAGE":
+                    draft.amount = None
+                else:
+                    draft.details = ""
+                return self._question(draft)
+        if draft.kind == "BILL_CORRECTION":
+            if not draft.ready and MISSING_USAGE.search(text) and USAGE_WORDS.search(text):
+                draft.kind = "MISSING_USAGE"
+                draft.amount = _amount(text)
+            elif not draft.ready or change:
+                draft.details = " ".join(text.split())
+            return self._question(draft)
+
+        amount = _amount(text)
+        missing = bool(MISSING_USAGE.search(text))
+        meter = bool(METER_READING.search(text))
+        if meter and not missing:
+            draft.amount = None
+            draft.missing_usage_confirmed = False
+            return "REVIEW_AMOUNT_REQUIRED", (
+                "How many kWh are missing? If you want to submit a meter reading, say ‘cancel’ to leave this review first."
+            )
+        if amount is not None:
+            draft.amount = amount
+            draft.missing_usage_confirmed = draft.missing_usage_confirmed and not meter
+            if not missing:
+                return self._question(draft)
+        elif AMOUNT.search(text) or draft.amount is None or change:
+            draft.amount = None
+            return "REVIEW_AMOUNT_REQUIRED", "How many kWh are missing? Enter a positive whole number."
+        if missing and not meter:
+            draft.missing_usage_confirmed = True
+        return self._question(draft)
+
+    def _submit(self, draft, connection, customer, day, trace):
         trace("tool_start", tool="file_bill_review")
         try:
-            review, created = self.store.file(bill, draft.amount, self.day)
+            review, created = _file_review(connection, customer, draft, day)
         except sqlite3.Error:
             trace("tool_end", tool="file_bill_review", code="TOOL_UNAVAILABLE")
             raise
         self.draft = None
+        if review is None:
+            trace("tool_end", tool="file_bill_review", code="BILL_NOT_FOUND")
+            return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Please start a new review."
         self.last_reference = review.id
+        self.last_submission = review
         code = "REVIEW_FILED" if created else "REVIEW_ALREADY_FILED"
         trace("tool_end", tool="file_bill_review", code=code)
         if created:
             return code, f"Submitted as **{review.reference}**. It’s open for review."
-        return code, f"**{review.reference}** was already filed for the same bill and amount."
+        return code, f"**{review.reference}** was already filed for this bill and issue."
 
-    def _respond(self, text: str, trace) -> tuple[str, str]:
-        command = " ".join(re.findall(r"\w+", text.casefold()))
-        reference = REFERENCE.search(text)
-        if reference is not None or STATUS.search(text):
-            if reference:
-                selected = int(reference[1]) - REFERENCE_OFFSET
-            else:
-                selected = None if re.search(r"\b(?:latest|most recent)\b", text, re.I) else self.last_reference
-            return self._status(selected, trace)
-
-        if self.draft is None:
-            if command in AFFIRMATIVE or command in NEGATIVE:
-                return "NO_PENDING_REVIEW", "There’s no review waiting for confirmation. Tell me which bill looks wrong."
-            return self._start(text, trace)
-
-        draft = self.draft
-        if command in NEGATIVE:
-            self.draft = None
-            return "REVIEW_CANCELED", "Canceled the bill review request."
-        if draft.missing_usage_confirmed:
-            if command in AFFIRMATIVE:
-                return self._submit(draft, trace)
-            return "REVIEW_CONFIRMATION_REQUIRED", self._confirmation(draft)
-        if draft.amount is None:
-            try:
-                draft.amount = _amount(text)
-            except ValueError:
-                return "REVIEW_AMOUNT_REQUIRED", "How many kWh are missing? Enter a positive whole number."
-            return "REVIEW_MEANING_REQUIRED", self._clarification(draft)
-        missing, meter = bool(MISSING_USAGE.search(text)), bool(METER_READING.search(text))
-        if meter and not missing:
-            draft.amount = None
-            return "REVIEW_AMOUNT_REQUIRED", (
-                "I can review the amount missing from the bill. How many kWh are missing? "
-                "To submit the meter reading itself, use Chat."
+    @staticmethod
+    def _question(draft: ReviewDraft) -> tuple[str, str]:
+        if draft.ready:
+            if draft.kind == "BILL_CORRECTION":
+                details = re.sub(r"([\\\\\x60*_\[\]<>!~|])", r"\\\1", draft.details)
+                return "REVIEW_CONFIRMATION_REQUIRED", (
+                    f"I can file a correction request for your {draft.bill.period} bill with this description."
+                    f"\n\n“{details}”\n\nShould I submit it?"
+                )
+            return "REVIEW_CONFIRMATION_REQUIRED", (
+                f"I can file a request to review {draft.summary} on your {draft.bill.period} bill. Should I submit it?"
             )
-        if missing and not meter:
-            if AMOUNT.search(text):
-                try:
-                    draft.amount = _amount(text)
-                except ValueError:
-                    draft.amount = None
-                    return "REVIEW_AMOUNT_REQUIRED", "How many kWh are missing? Enter a positive whole number."
-            draft.missing_usage_confirmed = True
-            return "REVIEW_CONFIRMATION_REQUIRED", self._confirmation(draft)
-        return "REVIEW_MEANING_REQUIRED", self._clarification(draft)
-
-    def _start(self, text: str, trace) -> tuple[str, str]:
-        bill_id = BILL_ID.search(text)
-        try:
-            period = None if bill_id else _period(text, self.day)
-        except ValueError:
-            return "BILL_PERIOD_REQUIRED", "Which billing month should I check? Use a month and year such as November 2026."
-        if not (bill_id or period or re.search(r"\bbills?\b", text, re.I)):
-            return "BILL_PERIOD_REQUIRED", "Which bill should I review? Try “My November bill is missing 42 units.”"
-        bill = self._bill(trace, period=period, bill_id=bill_id[0] if bill_id else None)
-        if bill is None:
-            return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Check the billing month or bill ID."
-        try:
-            amount = _amount(text)
-        except ValueError:
-            amount = None
-        draft = self.draft = ReviewDraft(bill, amount)
-        found = f"I found your {draft.month} bill."
+        if draft.kind == "BILL_CORRECTION":
+            return "REVIEW_DETAILS_REQUIRED", "What looks wrong on this bill?"
+        amount = draft.amount
         if amount is None:
-            return "REVIEW_AMOUNT_REQUIRED", f"{found} How many kWh would you like me to check?"
-        return "REVIEW_MEANING_REQUIRED", f"{found} {self._clarification(draft)}"
+            return "REVIEW_AMOUNT_REQUIRED", "How many kWh are missing?"
+        return "REVIEW_MEANING_REQUIRED", (
+            f"Is {amount:,} kWh the amount missing from the bill, or is {amount:,} the reading shown on your meter?"
+        )
 
-    @staticmethod
-    def _clarification(draft: ReviewDraft) -> str:
-        return f"Is {draft.amount:,} kWh the amount missing from the bill, or is {draft.amount:,} the reading shown on your meter?"
 
-    @staticmethod
-    def _confirmation(draft: ReviewDraft) -> str:
-        return (f"I can file a request to review {draft.amount:,} kWh of missing usage "
-                f"on your {draft.month} bill. Should I submit it?")
+class BillReviewStore:
+    """Read saved requests for the standalone Developer review view."""
+
+    def __init__(self, database: Path, customer: str):
+        self.database = database
+        self.customer = customer
+
+    def recent(self, number: int | None = None) -> list[BillReview]:
+        with open_db(self.database) as connection:
+            return list_bill_reviews(connection, self.customer, number)
+
+
+class BillReviewConversation(BillReviewFlow):
+    """Run the same review workflow from the Developer review view."""
+
+    def __init__(self, billing_database: Path, customer: str, day: date, log_dir: Path):
+        super().__init__()
+        self.store = BillReviewStore(billing_database, normalize_code(customer))
+        self.day = day
+        self.session_id = uuid4().hex
+        self.log = log_dir / f"{self.session_id}-bill-review.jsonl"
+        self.turn_index = 0
+        self.event_index = 0
+
+    def turn(self, text: str) -> str:
+        text = text.strip()
+        if not text or len(text) > 1200:
+            return "Tell me what looks wrong on your bill, or ask for an update on a review request."
+        self.turn_index += 1
+        try:
+            with write_database(self.store.database) as (connection, _), open_log(self.log) as stream:
+                audit = AuditLog(stream, self.session_id)
+                audit.event_index = self.event_index
+
+                def trace(event, **fields):
+                    audit.emit(event, turn_index=self.turn_index, **fields)
+
+                trace("turn_start", source="bill_review")
+                code, message = self.respond(text, connection, self.store.customer, self.day, trace)
+                trace("reply", outcome_codes=(code,))
+                self.event_index = audit.event_index
+                return message
+        except (DatabaseError, sqlite3.Error):
+            return "I couldn’t verify the result. Check your review status before trying again."

@@ -171,15 +171,22 @@ Open [ServiceMate](http://127.0.0.1:8501) if the browser does not open automatic
 
 Streamlit imports the demo snapshot automatically on first launch. Its default database is `runtime/streamlit/billing.sqlite`. The CLI walkthrough above uses `runtime/cli-demo/billing.sqlite`.
 
-### 2. Choose a demo account, date, and model
+### 2. Use the customer chat
 
-1. Open **Demo & Evidence** in the left sidebar and expand **Start a demo session**.
+1. Open **User** in the left sidebar. Choose **Account 2453076000** from the **Account** selector.
+2. Type a message such as “Show my latest bill” or “Check for an outage in North”. Use the same chat to submit a meter reading, look up a receipt, or ask about a saved preference.
+3. To file a bill review, type “My November bill looks wrong. You missed 42 units.” When ServiceMate asks what the 42 kWh means, reply “It’s the amount missing.” Review the proposed request and answer “Yes, please.”
+4. Ask “Any update on that request?” to check the saved BR reference. When you change accounts, the chat opens a fresh conversation for the account you selected. Return to the original account to look up its saved request.
+
+### 3. Choose a developer session
+
+1. Open **Developer** in the sidebar, select **Demo & Evidence**, and expand **Start a demo session**.
 2. Set **Synthetic account** to **2453076000** and **Session date** to **November 21, 2026**.
 3. Choose **Keep current database** to carry saved records into the new session. Choose **Fresh isolated database** to repeat the walkthrough from a clean snapshot.
 4. Select **llama3.2:3b** under **Ollama model** for this walkthrough. Use prompt **v3**, execution mode **react**, and **0%** random tool failures for the first run.
-5. Click **Start session**, then open **Chat**.
+5. Click **Start session**, then select **Chat tools**. Developer session settings apply to the developer tools. The **User** chat uses the standard demo session date and its own conversation.
 
-### 3. Use Chat for bills, outages, and meter readings
+### 4. Use the guided Chat tools
 
 | Try | Steps |
 | --- | --- |
@@ -193,23 +200,23 @@ For a conditional meter reading, choose **East** under **Require a clear outage 
 
 For a **live model demo**, turn on **Use Ollama for guided requests** before clicking **Check bill → Look up bill**. Under the reply, check the model name, call count, and input and output token counts. You can also type the sample requests from the terminal walkthrough directly into Chat. Guided actions run directly when the switch is off.
 
-### 4. File and check a Bill Review
+### 5. File and check a guided Bill Review
 
-1. Open **Bill Review** in the sidebar. Click **Try the November bill example** when starting a fresh conversation, or type `My November bill looks wrong. You missed 42 units.`
+1. In **Developer**, select **Bill Review**. Click **Try the November bill example** when starting a fresh conversation, or type `My November bill looks wrong. You missed 42 units.`
 2. Choose **Amount missing**. ServiceMate will ask whether to file a review for 42 kWh of missing usage.
 3. Click **Submit review** after checking the bill and amount. Copy the **BR** reference and check that it appears under **Saved requests**.
 4. Click **Check latest request**, ask “Any update on that request?”, or enter the BR reference. To verify persistence, start a new session with the same synthetic account and **Keep current database**, then check the status again.
 
-### 5. Inspect receipts and manage preferences
+### 6. Inspect receipts and manage preferences
 
-1. Open **My Service → Saved preferences**. Select **North** under **Preferred outage area**, click **Review preference**, and then click **Save preference**.
-2. In **Demo & Evidence**, start a session for **November 22** with the same account and **Keep current database**. In **Chat**, ask `What do you remember about me?`
+1. In **Developer**, open **My Service → Saved preferences**. Select **North** under **Preferred outage area**, click **Review preference**, and then click **Save preference**.
+2. In **Demo & Evidence**, start a session for **November 22** with the same account and **Keep current database**. In **Chat tools**, ask `What do you remember about me?`
 3. To remove the preference, return to **My Service → Saved preferences**, select the preference, tick **Confirm deletion of the selected preference**, and click **Forget preference**.
 4. Use **Reading receipts** to see saved readings or verify a reference. Use **This session** to inspect completed service activity from the current session.
 
-### 6. Run and verify demo scenarios
+### 7. Run and verify demo scenarios
 
-Open **Demo & Evidence → Scenario runner**, choose a scenario, and click **Run scenario**. Each preset uses a fresh demo database.
+In **Developer**, open **Demo & Evidence → Scenario runner**, choose a scenario, and click **Run scenario**. Each preset uses a fresh demo database.
 
 - **Retry and save one reading** shows a failed attempt, a successful retry, and one saved reading.
 - **Three failures, blocked call, and recovery** shows the open circuit. Wait at least 31 seconds after it opens, then click **Run recovery probe**.

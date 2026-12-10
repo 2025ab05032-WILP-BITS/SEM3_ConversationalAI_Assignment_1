@@ -5,6 +5,7 @@ import sqlite3
 import streamlit as st
 
 from service_mate.bill_review import BillReviewConversation
+from ui.my_service import show_requests
 
 
 EXAMPLE = "My November bill looks wrong. You missed 42 units."
@@ -43,12 +44,8 @@ def show() -> None:
         else:
             if not recent:
                 st.caption("Filed reviews will appear here.")
-        for review in recent:
-            title = f"{review.reference} · {review.status.replace('_', ' ').capitalize()}"
-            with st.expander(title):
-                st.write(f"Billing period · {review.bill_period}")
-                st.write(f"Missing usage · {review.missing_kwh:,} kWh")
-                st.caption(f"Filed on {review.filed_on}")
+        if recent:
+            show_requests(recent)
         if st.button("Check latest request", width="stretch"):
             send("Any update on my latest request?")
 
@@ -65,7 +62,7 @@ def show() -> None:
                 st.markdown(reply)
 
         draft = conversation.draft
-        if draft is not None and draft.missing_usage_confirmed:
+        if draft is not None and draft.ready:
             approve, cancel = st.columns(2)
             if approve.button("Submit review", type="primary", width="stretch"):
                 send("Yes, please.")

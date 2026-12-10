@@ -5,12 +5,31 @@ import streamlit as st
 from ui.chat import AREAS, PREFERENCES, approval_panel, render_reply, send
 
 
+def show_requests(requests) -> None:
+    if not requests:
+        st.info("Submitted bill requests will appear here.")
+    for request in requests:
+        status = request.status.replace("_", " ").title()
+        with st.expander(f"{request.reference} · {request.title} · {status}"):
+            st.write(f"Billing period {request.bill_period}")
+            if request.missing_kwh is not None:
+                st.write(f"Missing usage {request.missing_kwh:,} kWh")
+            if request.details:
+                st.text(request.details)
+            st.caption(f"Filed {request.filed_on}")
+
+
 def show() -> None:
     session = st.session_state["customer_session"]
     account = session.account_view()
     st.title("My Service")
     st.caption(f"Account {session.account} · Meter {account.meter_id}")
-    preferences, receipts, history = st.tabs(["Saved preferences", "Reading receipts", "This session"])
+    preferences, receipts, history, requests = st.tabs([
+        "Saved preferences", "Reading receipts", "This session", "Service Requests",
+    ])
+
+    with requests:
+        show_requests(account.requests)
 
     with preferences:
         if account.preferences:

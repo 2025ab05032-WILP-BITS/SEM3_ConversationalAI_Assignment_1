@@ -98,6 +98,27 @@ class AgentTests(unittest.TestCase):
         base = self.agent(plan(NORTH, CONDITIONAL), mode="baseline").turn(NORTH_REQUEST)
         self.assertEqual(base.outcomes, ("OUTAGE_ACTIVE", "BASELINE_CONDITIONAL"))
 
+    def test_short_outage_questions_still_resolve_when_the_model_supplies_a_bad_area(self):
+        null_area = {"kind": "outage_lookup", "args": {"area": None}}
+        agent = self.agent(plan(null_area), plan(NORTH), plan(MISSING_AREA))
+        agent.turn("Remember North as my preferred outage area")
+        self.assertEqual(agent.turn("yes").outcomes, ("MEMORY_SAVED",))
+
+        reply = agent.turn("Any Outage ?", force_model=True)
+        self.assertEqual(reply.outcomes, ("OUTAGE_ACTIVE",))
+        self.assertIn("NORTH", reply.text)
+
+        self.assertEqual(agent.turn("forget preferred area").outcomes, ("MEMORY_DELETED",))
+        self.assertEqual(agent.turn("Any power outage?").outcomes, ("AREA_REQUIRED",))
+        self.assertEqual(len(self.events("tool_start")), 1)
+        reply = agent.turn("EAST")
+        self.assertEqual(reply.outcomes, ("OUTAGE_CLEAR",))
+
+        self.assertEqual(agent.turn("Any outages?").outcomes, ("AREA_REQUIRED",))
+        self.assertEqual(self.model.repairs, [None, None, None])
+        self.assertEqual([row["status"] for row in self.events("model_end")],
+                         ["INVALID_ARGUMENT", "UNGROUNDED_ARGUMENT", "VALID"])
+
     def test_missing_area_resumes_conditional_plan(self):
         agent = self.agent(plan(MISSING_AREA, CONDITIONAL))
         self.assertEqual(agent.turn("Is there an outage? If so, show my bill.").outcomes,

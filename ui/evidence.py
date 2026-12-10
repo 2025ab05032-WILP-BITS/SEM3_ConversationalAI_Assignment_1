@@ -25,6 +25,7 @@ from ui.chat import send
 
 
 FIRST_SERVICE_SCENARIO = "First-service recall after five distractors"
+BILL_REQUEST_SCENARIO = "Bill correction and missing usage"
 
 SCENARIOS = (
     "Retry and save one reading",
@@ -36,6 +37,7 @@ SCENARIOS = (
     "Memory across three dated sessions",
     "Seeded 20% failure workload",
     FIRST_SERVICE_SCENARIO,
+    BILL_REQUEST_SCENARIO,
 )
 
 
@@ -106,8 +108,8 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
     current = sessions[0]
     steps = []
 
-    def exercise(text, expected, plan=None, *, approval=None, contains=None):
-        reply = current.turn(text, plan, approval=approval)
+    def exercise(text, expected, plan=None, *, approval=None, contains=None, direct_bills=False):
+        reply = current.turn(text, plan, approval=approval, direct_bills=direct_bills)
         passed = reply.outcomes == expected and (contains is None or contains in reply.text)
         steps.append({"Request": text, "Expected": ", ".join(expected), "Actual": ", ".join(reply.outcomes),
                       "Reply": reply.text, "Check": "Pass" if passed else "Fail"})
@@ -175,6 +177,25 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
     elif name == FIRST_SERVICE_SCENARIO:
         for text, expected, plan in P04_STEPS:
             exercise(text, expected, plan)
+    elif name == BILL_REQUEST_SCENARIO:
+        exercise("Show my November bill.", ("BILL_FOUND",), direct_bills=True)
+        exercise("You missed 42 units.", ("REVIEW_MEANING_REQUIRED",), contains="42 kWh")
+        exercise("It’s the amount missing.", ("REVIEW_CONFIRMATION_REQUIRED",))
+        exercise("Actually, make it 45 units.", ("REVIEW_CONFIRMATION_REQUIRED",), contains="45 kWh")
+        exercise("Yes, please.", ("REVIEW_FILED",), contains="BR-1042")
+        exercise("Yes, please.", ("REVIEW_ALREADY_FILED",), contains="BR-1042")
+        exercise("My November bill is incorrect.", ("REVIEW_DETAILS_REQUIRED",))
+        exercise("The fixed charge appears twice.", ("REVIEW_CONFIRMATION_REQUIRED",))
+        exercise("Go ahead.", ("REVIEW_FILED",), contains="BR-1043")
+        requests = current.account_view().requests
+        saved = [(request.reference, request.kind, request.missing_kwh) for request in requests]
+        expected = [("BR-1043", "BILL_CORRECTION", None), ("BR-1042", "MISSING_USAGE", 45)]
+        steps.append({"Request": "Inspect saved requests", "Expected": "One correction and one 45 kWh request",
+                      "Actual": str(saved), "Check": "Pass" if saved == expected else "Fail"})
+        current = CustomerSession(database, folder, current.account, current.day, settings=active.settings)
+        sessions.append(current)
+        exercise("Any update on my request?", ("REVIEW_REFERENCE_REQUIRED",))
+        exercise("Check BR-1042.", ("REVIEW_OPEN",), contains="still open")
     else:
         for _ in range(20):
             exercise("Show my latest bill.", ("BILL_FOUND",), (bill,))

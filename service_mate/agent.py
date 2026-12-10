@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field, replace
 from datetime import date
+import json
 import re
 import sqlite3
 from time import monotonic
@@ -9,9 +10,12 @@ from typing import Callable
 from uuid import uuid4
 
 from .audit import AuditLog
+from .bill_review import (
+    AFFIRMATIVE, BILL_ID, EDIT, NEGATIVE, SIMPLE_BILL, BillReviewFlow, billing_period, review_choice,
+)
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
 from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
-from .llm import Interpreter, ModelError
+from .llm import Interpreter, ModelError, ModelResult
 from .memory import MemoryStore, recall_first_service
 from .replies import display
 from .reliability import CircuitOpenError, FailureSimulator, ReliabilityController, ToolAttempt
@@ -26,6 +30,12 @@ TURN_TIMEOUT_SECONDS = 120
 ACCOUNT_CODE = re.compile(r"\b(?:C[0-9]+|[0-9]{10})\b", re.IGNORECASE)
 RR_CODE = re.compile(r"\bAEH[0-9]+\b", re.IGNORECASE)
 AREA_REPLY = re.compile(r"(?:area\s+)?([A-Z0-9_]{1,40})[?!.]?", re.I | re.ASCII)
+SIMPLE_OUTAGE_REQUEST = re.compile(
+    r"(?:(?:any|is\s+there\s+(?:an?|any)|are\s+there\s+any"
+    r"|check(?:\s+for)?(?:\s+(?:an?|any|the))?)\s+)?"
+    r"(?:power\s+)?outages?\s*[?!.]*",
+    re.I,
+)
 AREA_PREFERENCE = re.compile(r"\b(?:preferred|preference)\b|\b(?:save|remember|set)\b.*\barea\b")
 READING_COMMAND = re.compile(r"submit\s+(?:meter\s+)?reading\s+([0-9]{1,6})(?:\s*kwh)?[.!]?", re.I)
 
@@ -64,6 +74,8 @@ class Agent:
         revisit_existing_readings: bool = False,
         pending_preference: dict | None = None,
         tool_outputs: list[dict] | None = None,
+        reviews: BillReviewFlow | None = None,
+        direct_bills: bool = False,
     ):
         if mode not in {"react", "baseline"}:
             raise ValueError("Expected react or baseline mode.")
@@ -92,6 +104,8 @@ class Agent:
         self.memory = MemoryStore(connection, self.customer_id, session_id or uuid4().hex)
         self.memory.pending_preference = pending_preference
         self.tool_outputs = list(tool_outputs or [])
+        self.reviews = reviews if reviews is not None else BillReviewFlow()
+        self.direct_bills = direct_bills
         pending = connection.execute(
             """SELECT operation_id FROM reading_operations
                WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
@@ -109,6 +123,9 @@ class Agent:
         start = monotonic()
         self._emit("turn_start")
         reply = self._handle(text.strip(), start + TURN_TIMEOUT_SECONDS, plan, force_model)
+        for step in reply.steps:
+            if step.code == "BILL_FOUND" or step.code == "BILL_NOT_FOUND":
+                self.reviews.last_bill = step.data if isinstance(step.data, Bill) else None
         self._emit("reply", outcome_codes=reply.outcomes, latency_ms=round((monotonic() - start) * 1000, 3))
         services = {
             "OUTAGE_ACTIVE": "outage", "OUTAGE_CLEAR": "outage", "BILL_FOUND": "bill_lookup",
@@ -162,7 +179,7 @@ class Agent:
             return Reply("Please provide the meter reading as a whole kWh number.",
                          ("READING_VALUE_REQUIRED",))
 
-        if text.casefold() == "/cancel":
+        if text.casefold() == "/cancel" and not self.reviews.pending:
             if self.pending_reading_operation is not None:
                 cancel_reading(self.connection, self.pending_reading_operation)
                 self.pending_reading_operation = None
@@ -194,8 +211,47 @@ class Agent:
                 if canceled:
                     return Reply("Reading submission canceled. No reading was saved.", ("READING_CANCELED",))
                 return Reply("The reading operation could not be canceled.", ("READING_CONFLICT",))
+            if self.reviews.handles(text):
+                return Reply("Please confirm or cancel your pending request first.",
+                             ("READING_CONFIRMATION_REQUIRED",))
             return Reply("Please reply exactly yes or no. No reading will be changed until you approve.",
                          ("READING_CONFIRMATION_REQUIRED",))
+
+        if self.reviews.pending and plan is not None:
+            return Reply("Please confirm or cancel your pending bill review first.", ("REVIEW_PENDING",))
+        lowered = text.casefold()
+        preference_recall = "what do you remember" in lowered or "remember about me" in lowered
+        explicit_review = plan is None and self.reviews.recognizes(text)
+        review_turn = plan is None and (self.reviews.pending or explicit_review)
+        review_control = review_turn and (
+            review_choice(text) in AFFIRMATIVE | NEGATIVE or EDIT.fullmatch(text) or text.isdecimal()
+        )
+        route = None
+        if force_model and plan is None and not review_control and (preference_recall or review_turn):
+            route = self._classify_conversation(text, deadline)
+            preference_recall = preference_recall or (route == "preference_recall" and not explicit_review)
+
+        if preference_recall:
+            self.reviews.last_submission = None
+            return Reply(self.memory.summary() + " Operational service history is kept separately; ask for your last service request to recall it.",
+                         ("MEMORY_RECALL",))
+
+        if review_turn:
+            if route == "other" and not explicit_review:
+                return Reply("Your bill review is still pending. Answer the review question or say ‘cancel’ to start another request.",
+                             ("REVIEW_PENDING",))
+            if self._has_pending_preference():
+                return Reply("Please confirm or cancel your pending preference first.",
+                             ("MEMORY_CONSENT_REQUIRED",))
+            if self._foreign_account(text):
+                return Reply("I can review bills and requests for the current demo account.",
+                             ("BILL_SCOPE_REFUSED",))
+            self.pending = None
+            code, message = self.reviews.respond(
+                text, self.connection, self.customer_id, self.session_date, self._emit,
+            )
+            return Reply(message, (code,))
+        self.reviews.last_submission = None
 
         previous = self.pending
         area_reply = AREA_REPLY.fullmatch(text)
@@ -223,10 +279,6 @@ class Agent:
             self.memory.decline_pending()
             return Reply("I did not save that preference.", ("MEMORY_DECLINED",))
 
-        lowered = text.strip().casefold()
-        if "what do you remember" in lowered or "remember about me" in lowered:
-            return Reply(self.memory.summary() + " Operational service history is kept separately; ask for your last service request to recall it.",
-                         ("MEMORY_RECALL",))
         if "what was my last service" in lowered:
             if "this session" in lowered:
                 last = next((row["summary_code"] for row in reversed(self.memory.short_history())
@@ -302,7 +354,7 @@ class Agent:
             )
         except PlanError:
             if plan is not None:
-                return Reply("The model couldn’t match the options you selected. Try again or turn off Ollama for guided requests.",
+                return Reply("The model couldn’t match the options you selected. Try again or turn off the Ollama switch.",
                              ("CLARIFICATION_REQUIRED",))
             return Reply(
                 "I couldn’t interpret the request safely. Please rephrase the bill or outage lookup.",
@@ -312,13 +364,65 @@ class Agent:
         if previous is not None:
             self._emit("decision", code="REPLACED_PENDING_LOOKUP")
         self.pending = None
+        return self._execute(PendingPlan(intents, self._foreign_account(text)), deadline)
+
+    def _foreign_account(self, text: str) -> bool:
         account_codes = {match.group().upper() for match in ACCOUNT_CODE.finditer(text)}
         meter_codes = {match.group().upper() for match in RR_CODE.finditer(text)}
-        foreign_account = bool(account_codes - {self.customer_id} or meter_codes - {self.meter_id})
-        return self._execute(PendingPlan(intents, foreign_account), deadline)
+        return bool(account_codes - {self.customer_id} or meter_codes - {self.meter_id})
+
+    def _classify_conversation(self, text: str, deadline: float) -> str | None:
+        classify = getattr(self.interpreter, "classify_conversation", None)
+        remaining = deadline - monotonic()
+        if classify is None or remaining <= 0:
+            return None
+        call_id = f"{self.turn_index}:model:1"
+        self._emit("model_start", call_id=call_id, attempt=1, input_chars=len(text), purpose="conversation_routing")
+        start = monotonic()
+        try:
+            result = classify(text, review_stage=self.reviews.stage, timeout=remaining)
+        except ModelError as error:
+            self._record_model_end(call_id, error.code, start)
+            return None
+
+        route = None
+        status = "OUTPUT_TRUNCATED" if result.truncated else "INVALID_ROUTE"
+        if not result.truncated:
+            try:
+                payload = json.loads(result.content)
+            except (ValueError, RecursionError):
+                payload = None
+            if (isinstance(payload, dict) and set(payload) == {"route"}
+                    and payload["route"] in ("bill_review", "preference_recall", "other")):
+                route, status = payload["route"], "VALID"
+        self._record_model_end(call_id, status, start, result)
+        return route
+
+    def _record_model_end(self, call_id: str, status: str, start: float, result: ModelResult | None = None) -> None:
+        metrics = {}
+        if result is not None:
+            metrics = {
+                "total_duration_ns": result.total_duration_ns,
+                "load_duration_ns": result.load_duration_ns,
+                "prompt_eval_duration_ns": result.prompt_eval_duration_ns,
+                "eval_duration_ns": result.eval_duration_ns,
+                "prompt_parts": result.prompt_parts if isinstance(result.prompt_parts, dict) else None,
+                "trimmed_parts": result.trimmed_parts if isinstance(result.trimmed_parts, dict) else None,
+            }
+        self._emit("model_end", call_id=call_id, status=status,
+                   input_tokens=result.input_tokens if result is not None else None,
+                   output_tokens=result.output_tokens if result is not None else None,
+                   latency_ms=round((monotonic() - start) * 1000, 3), **metrics)
 
     def _interpret(self, text: str, deadline: float, *, force_model: bool = False,
                    expected_plan: tuple[Intent, ...] | None = None) -> tuple[Intent, ...]:
+        if self.direct_bills and not force_model and SIMPLE_BILL.fullmatch(text):
+            bill_id = BILL_ID.search(text)
+            try:
+                period = billing_period(text, self.session_date)
+            except ValueError as error:
+                raise PlanError("INVALID_ARGUMENT") from error
+            return (Intent(IntentKind.BILL, bill_id=bill_id[0].upper() if bill_id else None, period=period),)
         reading = READING_COMMAND.fullmatch(text)
         if reading:
             simple_reading = (Intent(IntentKind.READING, reading_kwh=int(reading.group(1))),)
@@ -327,8 +431,14 @@ class Agent:
             if expected_plan is None:
                 expected_plan = simple_reading
 
+        outage_fallback = None
+        if expected_plan is None and SIMPLE_OUTAGE_REQUEST.fullmatch(text):
+            outage_fallback = (Intent(IntentKind.OUTAGE),)
+            expected_plan = outage_fallback
+
         repair_code = None
-        for attempt in (1, 2):
+        attempts = (1,) if outage_fallback is not None else (1, 2)
+        for attempt in attempts:
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise ModelError("TIMEOUT", "The turn timed out.")
@@ -353,9 +463,9 @@ class Agent:
                 else:
                     result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
             except ModelError as error:
-                self._emit("model_end", call_id=call_id, status=error.code,
-                           latency_ms=round((monotonic() - start) * 1000, 3),
-                           input_tokens=None, output_tokens=None)
+                self._record_model_end(call_id, error.code, start)
+                if outage_fallback is not None:
+                    break
                 raise
             try:
                 if result.truncated:
@@ -367,19 +477,13 @@ class Agent:
             except PlanError as error:
                 status = error.code
                 repair_code = error.code
-            self._emit(
-                "model_end", call_id=call_id, status=status,
-                input_tokens=result.input_tokens, output_tokens=result.output_tokens,
-                total_duration_ns=result.total_duration_ns, load_duration_ns=result.load_duration_ns,
-                prompt_eval_duration_ns=result.prompt_eval_duration_ns,
-                eval_duration_ns=result.eval_duration_ns,
-                prompt_parts=(result.prompt_parts if isinstance(result.prompt_parts, dict) else None),
-                trimmed_parts=(result.trimmed_parts if isinstance(result.trimmed_parts, dict) else None),
-                latency_ms=round((monotonic() - start) * 1000, 3),
-            )
+            self._record_model_end(call_id, status, start, result)
             if status == "VALID":
                 self._emit("decision", code="PLAN_ACCEPTED", intents=[intent.kind.value for intent in intents])
                 return intents
+        if outage_fallback is not None:
+            self._emit("decision", code="SIMPLE_OUTAGE_FALLBACK")
+            return outage_fallback
         raise PlanError(repair_code or "INVALID_PLAN")
 
     def _execute(self, plan: PendingPlan, deadline: float) -> Reply:

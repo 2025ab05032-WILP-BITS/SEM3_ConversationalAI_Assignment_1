@@ -1,12 +1,19 @@
 """Regression checks for bill review consent, durability, and customer scope."""
 
+from contextlib import closing, redirect_stdout
 from datetime import timedelta
+from io import BytesIO, StringIO
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+from service_mate.__main__ import main
 from service_mate.bill_review import BillReviewConversation
-from ui.backend import DEMO_ACCOUNT, DEMO_DATE, demo_accounts, import_snapshot
+from service_mate.db import open_db
+from ui.backend import CustomerSession, DEMO_ACCOUNT, DEMO_DATE, UserConversation, demo_accounts, import_snapshot
 
 
 ISSUE = "My November bill looks wrong. You missed 42 units."
@@ -73,6 +80,131 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("couldn’t find that bill", reply)
         self.assertIn("no review waiting", self.conversation.turn("Yes, please."))
         self.assertEqual(self.conversation.store.recent(), [])
+
+    def test_user_chat_uses_one_transcript_for_reviews_and_meter_readings(self):
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        chat = UserConversation(service)
+        self.assertIn("Reply exactly yes or no", chat.turn("Submit reading 5500"))
+        self.assertIsNone(chat.review.draft)
+        self.assertIsNotNone(service.account_view().reading)
+        approval = service.account_view().approval_target
+        self.assertIn("pending request", chat.turn(ISSUE, approval=approval))
+        self.assertIn("Reading submitted", chat.turn("Yes, please.", approval=approval))
+        self.assertIn("reading shown on your meter", chat.turn(ISSUE))
+        chat.turn("It’s the amount missing.")
+        self.assertIn("BR-1042", chat.turn("Yes, please."))
+        self.assertIn("still open", chat.turn("Any update on that request?"))
+        self.assertEqual(len(chat.messages), 7)
+
+    def test_typed_review_and_preference_question_use_ollama_with_the_switch_on(self):
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        routes = ("bill_review", "preference_recall", "bill_review")
+        responses = [
+            BytesIO(json.dumps({"message": {"content": json.dumps({"route": route})},
+                                "prompt_eval_count": 85, "eval_count": 8}).encode())
+            for route in routes
+        ]
+        with patch("service_mate.llm.urlopen", side_effect=responses) as provider:
+            complaint = "My November bill looks wrong. You missed units."
+            reply = service.turn(complaint, force_model=True)
+            self.assertEqual(reply.outcomes, ("REVIEW_AMOUNT_REQUIRED",))
+            draft = service.reviews.draft
+            self.assertEqual(service.transcript[-1].model_tokens, ((85, 8),))
+
+            reply = service.turn("Which reply style have I saved?", force_model=True)
+            self.assertEqual(reply.outcomes, ("MEMORY_RECALL",))
+            self.assertIn("any approved preferences", reply.text)
+            self.assertIs(service.reviews.draft, draft)
+            self.assertIsNone(draft.amount)
+            self.assertEqual(service.transcript[-1].model_tokens, ((85, 8),))
+
+            service.turn("42", force_model=True)
+            reply = service.turn("It's the amount missing.", force_model=True)
+            self.assertEqual(reply.outcomes, ("REVIEW_CONFIRMATION_REQUIRED",))
+            self.assertEqual(service.account_view().requests, [])
+            reply = service.turn("Yes, please.", force_model=True)
+            self.assertEqual(reply.outcomes, ("REVIEW_FILED",))
+            self.assertEqual(service.transcript[-1].model_tokens, ())
+            self.assertEqual(provider.call_count, 3)
+        messages = [json.loads(call.args[0].data)["messages"] for call in provider.call_args_list]
+        self.assertEqual(messages[0][-1]["content"], complaint)
+        self.assertIn("waiting for the missing kWh", messages[1][0]["content"])
+
+    def test_typed_preference_recall_survives_model_failure_and_keeps_the_review(self):
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        with patch("service_mate.llm.urlopen", side_effect=TimeoutError) as provider:
+            service.turn(ISSUE)
+            provider.assert_not_called()
+            draft = service.reviews.draft
+            reply = service.turn("what do you remember about my preference", force_model=True)
+            self.assertEqual(reply.outcomes, ("MEMORY_RECALL",))
+            self.assertIs(service.reviews.draft, draft)
+            self.assertEqual(service.transcript[-1].model_tokens, ((None, None),))
+            reply = service.turn("cancel", force_model=True)
+            self.assertEqual(reply.outcomes, ("REVIEW_CANCELED",))
+            self.assertEqual(service.transcript[-1].model_tokens, ())
+            provider.assert_called_once()
+
+    def test_general_correction_edit_status_and_cancellation(self):
+        service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT)
+        chat = UserConversation(service)
+        self.assertIn("2026-11", chat.turn("Show my November bill."))
+        self.assertIn("What looks wrong", chat.turn("That looks wrong."))
+        self.assertIn("Should I submit", chat.turn("The fixed charge appears twice."))
+        self.assertIn("What looks wrong", chat.turn("Edit"))
+        self.assertIn("subsidy is incorrect", chat.turn("The subsidy is incorrect."))
+        self.assertIn("Canceled", chat.turn("/cancel"))
+        self.assertEqual(service.account_view().requests, [])
+
+        self.assertIn("Should I submit", chat.turn("Please fix my November bill because the tax is incorrect."))
+        self.assertIn("BR-1042", chat.turn("Go ahead."))
+        self.assertIn("already submitted as **BR-1042**", chat.turn("Go ahead."))
+        request, = service.account_view().requests
+        self.assertEqual((request.kind, request.details, request.missing_kwh),
+                         ("BILL_CORRECTION", "the tax is incorrect.", None))
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute("UPDATE service_requests SET status = 'IN_REVIEW'")
+        self.assertIn("being reviewed", chat.turn("Any update on that request?"))
+
+    def test_offline_cli_uses_bill_context_and_persists_the_edited_usage(self):
+        def run(messages):
+            output = StringIO()
+            inputs = StringIO("\n".join(json.dumps({"text": text}) for text in messages) + "\n")
+            args = ["chat", "--offline", "--io", "jsonl", "--db", str(self.database),
+                    "--customer", DEMO_ACCOUNT, "--date", DEMO_DATE.isoformat(),
+                    "--log", str(self.root / "cli.jsonl")]
+            with patch("sys.stdin", inputs), redirect_stdout(output):
+                self.assertEqual(main(args), 0)
+            return [json.loads(line) for line in output.getvalue().splitlines()][1:]
+
+        replies = run(["Show my November bill.", "You missed 42 units.", "The amount missing.",
+                       "Actually, make it 45 units.", "Yes, please.", "Yes, please."])
+        self.assertEqual([reply["outcomes"][0] for reply in replies], [
+            "BILL_FOUND", "REVIEW_MEANING_REQUIRED", "REVIEW_CONFIRMATION_REQUIRED",
+            "REVIEW_CONFIRMATION_REQUIRED", "REVIEW_FILED", "REVIEW_ALREADY_FILED",
+        ])
+        self.assertIn("45 kWh", replies[3]["text"])
+        self.assertEqual(run(["Check BR-1042."])[0]["outcomes"], ["REVIEW_OPEN"])
+        review, = self.conversation.store.recent()
+        self.assertEqual(review.missing_kwh, 45)
+
+    def test_review_migration_preserves_reference_and_status(self):
+        legacy = self.database.with_name("billing-bill-reviews.sqlite")
+        with open_db(self.database) as connection:
+            bill_id = connection.execute("SELECT bill_id FROM bills WHERE customer_id = ?",
+                                         (DEMO_ACCOUNT,)).fetchone()["bill_id"]
+        with closing(sqlite3.connect(legacy)) as connection, connection:
+            connection.execute("CREATE TABLE bill_reviews (id, customer_id, bill_id, bill_period, "
+                               "missing_kwh, filed_on, status)")
+            connection.execute("INSERT INTO bill_reviews VALUES (7, ?, ?, '2026-11', 42, '2026-11-21', 'CLOSED')",
+                               (DEMO_ACCOUNT, bill_id))
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute("DROP TABLE service_requests")
+            connection.execute("PRAGMA user_version = 3")
+        import_snapshot(self.database)
+        self.assertIn("**BR-1048** is closed", self.conversation.turn("Check BR-1048."))
+        review, = self.conversation.store.recent()
+        self.assertEqual((review.reference, review.missing_kwh), ("BR-1048", 42))
 
 
 if __name__ == "__main__":

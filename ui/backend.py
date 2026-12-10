@@ -12,7 +12,8 @@ from uuid import uuid4
 from service_mate.agent import Agent, PendingPlan, Reply
 from service_mate.audit import AuditLog, open_log
 from service_mate.billing_import import import_billing
-from service_mate.db import open_db, write_database
+from service_mate.bill_review import AFFIRMATIVE, NEGATIVE, BillReview, BillReviewFlow, list_bill_reviews, review_choice
+from service_mate.db import DatabaseError, open_db, write_database
 from service_mate.intents import Intent
 from service_mate.llm import DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens
 from service_mate.memory import FIRST_SERVICE_QUESTION, HISTORY_POLICIES, MemoryStore, recall_first_service
@@ -55,6 +56,7 @@ class AccountView:
     preferences: dict[str, str]
     receipts: list[dict]
     history: list[dict]
+    requests: list[BillReview]
 
     @property
     def approval_target(self) -> str | None:
@@ -119,6 +121,7 @@ class CustomerSession:
     _receipt_id: str | None = field(default=None, init=False)
     _preference_proposal: dict | None = field(default=None, init=False)
     _tool_outputs: list[dict] = field(default_factory=list, init=False)
+    reviews: BillReviewFlow = field(default_factory=BillReviewFlow, init=False)
     _failures: FailureSimulator = field(init=False)
 
     def __post_init__(self):
@@ -152,12 +155,13 @@ class CustomerSession:
                 (self.account, self.session_id),
             )
             return AccountView(meter, reading, proposal, preferences, list(map(dict, receipts)),
-                               list(map(dict, history)))
+                               list(map(dict, history)), list_bill_reviews(connection, self.account))
 
     def turn(
         self, text: str, plan: tuple[Intent, ...] | None = None, *,
         approval: str | None = None,
         force_model: bool = False,
+        direct_bills: bool = False,
         on_event: Callable[[str, dict], None] | None = None,
     ) -> Reply:
         with write_database(self.database) as (connection, _), open_log(self.log) as stream:
@@ -175,7 +179,8 @@ class CustomerSession:
 
             agent = Agent(connection, self.account, self.day, model, audit, mode=self.mode,
                           session_id=self.session_id, failures=self._failures, revisit_existing_readings=True,
-                          pending_preference=self._preference_proposal, tool_outputs=self._tool_outputs)
+                          pending_preference=self._preference_proposal, tool_outputs=self._tool_outputs,
+                          reviews=self.reviews, direct_bills=direct_bills)
             agent.turn_index = self._turn_index
             agent.pending = self._pending
             agent.awaiting_reading_value = self._awaiting_value
@@ -193,7 +198,7 @@ class CustomerSession:
                 audit.emit("decision", code="APPROVAL_CHANGED")
                 self._event_index = audit.event_index
             else:
-                if not target and text.strip().casefold() == "yes" and self._receipt_id:
+                if not target and text.strip().casefold() == "yes" and self._receipt_id and not self.reviews.handles(text):
                     effective_text = f"find receipt {self._receipt_id}"
                 try:
                     reply = agent.turn(effective_text, plan=plan, force_model=force_model)
@@ -215,6 +220,39 @@ class CustomerSession:
             text = "Forget saved preference"
         self.transcript.append(ChatTurn(text, reply, tuple(audit.model_tokens)))
         return reply
+
+
+@dataclass
+class UserConversation:
+    """One customer-facing transcript for service requests and bill reviews."""
+
+    service: CustomerSession
+    messages: list[tuple[str, str]] = field(default_factory=list, init=False)
+
+    @property
+    def review(self) -> BillReviewFlow:
+        return self.service.reviews
+
+    def turn(self, text: str, *, approval: str | None = None) -> str:
+        try:
+            command = text
+            if approval is not None:
+                choice = review_choice(text)
+                if choice in AFFIRMATIVE:
+                    command = "yes"
+                elif choice in NEGATIVE:
+                    command = "no"
+            reply = self.service.turn(command, approval=approval, direct_bills=True)
+            message = reply.text
+            if "MODEL_UNAVAILABLE" in reply.outcomes:
+                message = "I’m having trouble answering that right now. Please try again."
+            if "MEMORY_DELETED" in reply.outcomes:
+                self.messages.clear()
+                text = "Forget saved preference"
+        except (DatabaseError, OSError, sqlite3.Error):
+            message = "I couldn’t verify the result. Please check the request status before submitting again."
+        self.messages.append((text, message))
+        return message
 
 
 def load_rows(path: Path) -> list[dict]:

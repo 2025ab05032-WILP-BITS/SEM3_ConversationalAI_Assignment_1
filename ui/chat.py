@@ -242,9 +242,11 @@ def show() -> None:
     if not session.transcript:
         st.write("Check your electricity bill, look up a power outage, or submit a meter reading.")
     force_model = st.toggle(
-        "Use Ollama for guided requests", key="_chat_force_model", value=st.session_state.get("chat_force_model", False),
-        help="Route guided bill, outage, and meter-reading requests and typed reading shortcuts through Ollama. "
-             "Confirmations, receipt lookups, and memory commands run directly.",
+        "Use Ollama for chat and guided requests", key="_chat_force_model",
+        value=st.session_state.get("chat_force_model", False),
+        help="Use Ollama to interpret guided bill, outage, and meter-reading requests, "
+             "as well as typed bill-review messages, preference questions, and reading shortcuts. "
+             "Confirmations, cancellations, and receipt lookups run directly.",
     )
     st.session_state["chat_force_model"] = force_model
     if force_model:

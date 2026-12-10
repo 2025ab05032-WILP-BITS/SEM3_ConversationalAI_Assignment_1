@@ -1,4 +1,4 @@
-"""Run the read-only assistant as an interactive or JSONL terminal session."""
+"""Run ServiceMate as an interactive or JSONL terminal session."""
 
 import argparse
 from dataclasses import replace
@@ -22,9 +22,15 @@ from .reliability import FailureSimulator
 
 
 HELP = (
-    "Ask to see a bill or check an outage. You can ask for a bill only if an outage is active. "
-    "Use /cancel to clear a pending lookup and /exit to leave."
+    "Ask to see a bill, check an outage, or report a bill issue. "
+    "Use 'check BR-1042' to look up a request by reference. "
+    "Use /cancel to clear a pending request and /exit to leave."
 )
+
+
+class OfflineInterpreter:
+    def complete(self, text, *, repair_code, timeout):
+        raise ModelError("OFFLINE", "Ollama is disabled for this session.")
 
 
 def add_chat_command(commands) -> None:
@@ -37,6 +43,8 @@ def add_chat_command(commands) -> None:
         help="Ollama model tag. Omit for the terminal picker.",
     )
     chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
+    chat.add_argument("--offline", action="store_true",
+                      help="Use direct commands and bill-review chat without starting Ollama.")
     chat.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")
     chat.add_argument("--few-shot", action="store_true")
     chat.add_argument("--temperature", type=float, default=0.0)
@@ -148,26 +156,27 @@ def run_chat(args: argparse.Namespace) -> int:
     )
     if args.db.resolve() == args.log.resolve():
         raise ValueError("Use separate paths for the database and chat log.")
-    use_menu = args.io == "terminal" and args.model is None
+    use_menu = args.io == "terminal" and args.model is None and not args.offline
     session_id = uuid4().hex
     with write_database(args.db) as (connection, _):
+        connection.commit()
         if use_menu:
             model = _choose_model(settings)
             if model is None:
                 return 0
             settings = replace(settings, model=model)
-        interpreter = OllamaInterpreter(settings)
+        interpreter = OfflineInterpreter() if args.offline else OllamaInterpreter(settings)
         with open_log(args.log) as stream:
             audit = AuditLog(stream, session_id)
             agent = Agent(connection, args.customer, session_date, interpreter, audit,
-                          mode=args.mode, session_id=session_id, failures=failures)
-            if not use_menu:
+                          mode=args.mode, session_id=session_id, failures=failures, direct_bills=args.offline)
+            if not use_menu and not args.offline:
                 interpreter.check_available()
             if args.io == "terminal":
-                print(f"Using Ollama model {settings.model}.")
+                print("Using direct commands." if args.offline else f"Using Ollama model {settings.model}.")
             audit.emit(
-                "session_started", model=settings.model, prompt=settings.prompt,
-                prompt_sha256=interpreter.prompt_hash, few_shot=settings.few_shot,
+                "session_started", model=None if args.offline else settings.model, prompt=settings.prompt,
+                prompt_sha256=None if args.offline else interpreter.prompt_hash, few_shot=settings.few_shot,
                 temperature=settings.temperature, seed=settings.seed, mode=args.mode,
                 failure_rate=args.failure_rate, failure_seed=args.failure_seed,
                 failure_scripts=args.failure_script,
