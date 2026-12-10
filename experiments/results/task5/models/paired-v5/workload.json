@@ -1,0 +1,12 @@
+{
+  "plan_cases": [
+    "T2-09",
+    "T2-20"
+  ],
+  "end_to_end_cases": [
+    "O03",
+    "M02"
+  ],
+  "repeats": 3,
+  "warmup_calls": 3
+}
