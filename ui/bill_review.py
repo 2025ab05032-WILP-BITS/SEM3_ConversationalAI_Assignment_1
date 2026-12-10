@@ -4,7 +4,7 @@ import sqlite3
 
 import streamlit as st
 
-from service_mate.bill_review import BillReviewConversation
+from ui.backend import CustomerSession
 from ui.my_service import show_requests
 
 
@@ -15,8 +15,9 @@ def show() -> None:
     session = st.session_state["customer_session"]
     if st.session_state.get("bill_review_scope") != session.session_id:
         st.session_state["bill_review_scope"] = session.session_id
-        st.session_state["bill_review_conversation"] = BillReviewConversation(
-            session.database, session.account, session.day, session.log_dir,
+        st.session_state["bill_review_conversation"] = CustomerSession(
+            session.database, session.log_dir, session.account, session.day, settings=session.settings,
+            failure_rate=session.failure_rate, failure_seed=session.failure_seed,
         )
         st.session_state["bill_review_transcript"] = []
 
@@ -25,7 +26,7 @@ def show() -> None:
 
     def send(text: str) -> None:
         try:
-            reply = conversation.turn(text)
+            reply = conversation.turn(text).text
         except OSError:
             reply = "The review service is temporarily unavailable. Check your request status before submitting again."
         transcript.append((text, reply))
@@ -37,7 +38,7 @@ def show() -> None:
     with requests:
         st.subheader("Saved requests")
         try:
-            recent = conversation.store.recent()
+            recent = conversation.account_view().requests
         except sqlite3.Error:
             recent = []
             st.warning("Saved requests are temporarily unavailable.")
@@ -61,11 +62,11 @@ def show() -> None:
             with st.chat_message("assistant", avatar=":material/bolt:"):
                 st.markdown(reply)
 
-        draft = conversation.draft
+        draft = conversation.reviews.draft
         if draft is not None and draft.ready:
             approve, cancel = st.columns(2)
             if approve.button("Submit review", type="primary", width="stretch"):
-                send("Yes, please.")
+                send("yes")
             if cancel.button("Cancel", width="stretch"):
                 send("Cancel")
         elif draft is not None and draft.amount is not None:

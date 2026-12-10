@@ -12,7 +12,8 @@ from uuid import uuid4
 
 from .audit import AuditLog
 from .bill_review import (
-    AFFIRMATIVE, BILL_ID, EDIT, NEGATIVE, SIMPLE_BILL, BillReviewFlow, billing_period, review_choice,
+    AFFIRMATIVE, BILL_ID, EDIT, NEGATIVE, SIMPLE_BILL, BillReview, BillReviewFlow,
+    billing_period, review_choice,
 )
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
 from .intents import (
@@ -24,7 +25,10 @@ from .memory import MemoryStore, recall_first_service, retained_slot_sources
 from .react import (
     DECISIONS, DEVIATIONS, MAX_REPLAN_CALLS, MAX_TOOL_ACTIONS, QUESTIONS, REASONS, intent_payload, validate_adaptation,
 )
-from .replies import display, react_question, remaining_steps_message
+from .replies import (
+    cancellation_failure_message, circuit_message, display, lookup_failure_message, react_question,
+    reading_failure_message, remaining_steps_message,
+)
 from .reliability import CircuitOpenError, FailureSimulator, ReliabilityController, ToolAttempt
 from .tool_specs import TOOL_SPECS, ToolContext, validate_tool_args
 from .tools import (
@@ -52,7 +56,7 @@ READING_COMMAND = re.compile(r"submit\s+(?:meter\s+)?reading\s+([0-9]{1,6})(?:\s
 class ReplyStep:
     code: str
     text: str
-    data: Bill | Outage | PendingReading | ReadingReceipt | None = None
+    data: Bill | Outage | PendingReading | ReadingReceipt | BillReview | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,7 @@ class Agent:
         tool_outputs: list[dict] | None = None,
         reviews: BillReviewFlow | None = None,
         direct_bills: bool = False,
+        bill_review_enabled: bool = True,
     ):
         if mode not in {"react", "plan", "baseline"}:
             raise ValueError("Expected react, plan or baseline mode.")
@@ -117,6 +122,7 @@ class Agent:
                              for item in (tool_outputs or []) if "outcome" in item]
         self.reviews = reviews if reviews is not None else BillReviewFlow()
         self.direct_bills = direct_bills
+        self.bill_review_enabled = bill_review_enabled
         self._tool_actions = 0
         self._replan_calls = 0
         self._failed_actions = set()
@@ -126,9 +132,10 @@ class Agent:
             operation_id = pending["operation_id"]
             if reading_problem(connection, self.customer_id, pending["meter_id"], session_date,
                                parse_date(pending["reading_date"]), pending["value_kwh"]) is not None:
-                if self._cancel_reading(operation_id):
-                    self.expired_reading = True
-                    self.audit.emit("decision", code="READING_EXPIRED")
+                # Date-invalid approvals are ineligible even if the cleanup call fails.
+                self._cancel_reading(operation_id)
+                self.expired_reading = True
+                self.audit.emit("decision", code="READING_EXPIRED")
             elif self.pending_reading_operation is None:
                 self.pending_reading_operation = operation_id
 
@@ -164,6 +171,8 @@ class Agent:
             "OUTAGE_ACTIVE": "outage", "OUTAGE_CLEAR": "outage", "BILL_FOUND": "bill_lookup",
             "BILL_NOT_FOUND": "bill_lookup", "READING_SUBMITTED": "meter_reading",
             "READING_RECEIPT_FOUND": "meter_reading",
+            "REVIEW_FILED": "bill_review", "REVIEW_ALREADY_FILED": "bill_review", "REVIEW_OPEN": "bill_review",
+            "REVIEW_IN_REVIEW": "bill_review", "REVIEW_CLOSED": "bill_review",
         }
         summary = next((services[code] for code in reversed(reply.outcomes) if code in services), "conversation")
         self._turn_slots["outcome_codes"] = list(reply.outcomes)
@@ -233,14 +242,15 @@ class Agent:
                         f"on {pending.reading_date}? Reply exactly yes or no.",
                         (code,),
                     )
+                if code in {"CIRCUIT_OPEN", "TOOL_UNAVAILABLE"}:
+                    return Reply(self._unavailable("meter-reading", code), (code,))
                 return Reply("That reading is invalid for this account or meter.", (code,))
             return Reply("Please provide the meter reading as a whole kWh number.",
                          ("READING_VALUE_REQUIRED",))
 
         if text.casefold() == "/cancel" and not self.reviews.pending:
             if self.pending_reading_operation is not None:
-                self._cancel_reading()
-                self.pending_reading_operation = None
+                return self._discard_reading(lookup_cancel=True)
             self.pending = None
             if self._has_pending_preference():
                 self.memory.decline_pending()
@@ -260,7 +270,7 @@ class Agent:
                 continuation = self.pending
                 step_index = continuation.next_index if continuation is not None else 0
                 self._react_trace("act", step_index, tool="submit_reading")
-                result = self._submit_approved_reading(self.pending_reading_operation)
+                result = self._submit_approved_reading(self.pending_reading_operation, grant=normalized == "yes")
                 code = result.outcomes[0]
                 observation = self._tool_observation or {"tool": "submit_reading", "outcome_code": code,
                                                          "attempts": 0, "circuit_state": None}
@@ -292,12 +302,7 @@ class Agent:
                 return Reply(f"{result.text}\n{tail.text}", result.outcomes + tail.outcomes,
                              result.steps + tail.steps)
             if normalized == "no":
-                canceled = self._cancel_reading()
-                self.pending_reading_operation = None
-                self.pending = None
-                if canceled:
-                    return Reply("Reading submission canceled. No reading was saved.", ("READING_CANCELED",))
-                return Reply("The reading operation could not be canceled.", ("READING_CONFLICT",))
+                return self._discard_reading()
             if pending is not None and pending["state"] in {"PENDING_APPROVAL", "APPROVED"}:
                 return Reply(
                     f"Your pending request is to submit {pending['value_kwh']} kWh for meter "
@@ -307,26 +312,37 @@ class Agent:
             self.pending_reading_operation = None
             self.pending = None
 
-        if text.casefold() in {"yes", "continue"} and not (self.reviews.pending or self._has_pending_preference()):
+        if (text.casefold() in {"yes", "continue"} and not self._has_pending_preference()
+                and not (self.bill_review_enabled and self.reviews.handles(text))):
             prior = self.connection.execute(
                 """SELECT operation_id FROM reading_operations WHERE customer_id = ?
                    AND reading_date = ? AND state = 'COMMITTED' ORDER BY rowid DESC LIMIT 1""",
                 (self.customer_id, self.session_date.isoformat()),
             ).fetchone()
             if prior is not None:
-                result = self._logged_receipt(prior["operation_id"])
+                result, receipt_code = self._customer_receipt(prior["operation_id"])
+                if result is None:
+                    return Reply(self._unavailable("meter-reading", receipt_code), (receipt_code,))
                 if result.data is not None:
                     receipt = result.data
                     message = (f"Receipt {receipt.operation_id}: {receipt.value_kwh} kWh "
                                f"for meter {receipt.meter_id} on {receipt.reading_date}.")
                     return Reply(message, (result.code.value,), (ReplyStep(result.code.value, message, receipt),))
 
-        if self.reviews.pending and plan is not None:
+        if self.bill_review_enabled and self.reviews.pending and plan is not None:
             return Reply("Please confirm or cancel your pending bill review first.", ("REVIEW_PENDING",))
         lowered = text.casefold()
         preference_recall = "what do you remember" in lowered or "remember about me" in lowered
         explicit_review = plan is None and self.reviews.recognizes(text)
-        review_turn = plan is None and (self.reviews.pending or explicit_review)
+        settings = getattr(self.interpreter, "settings", None)
+        structured_review = (
+            force_model and getattr(settings, "prompt", "v5") == "v5" and explicit_review
+            and not self.reviews.pending
+            and review_choice(text) not in AFFIRMATIVE | NEGATIVE
+        )
+        review_turn = plan is None and (self.reviews.pending or explicit_review and not structured_review)
+        if review_turn and not self.bill_review_enabled:
+            return self._bill_review_turn(text)
         review_control = review_turn and (
             review_choice(text) in AFFIRMATIVE | NEGATIVE or EDIT.fullmatch(text) or text.isdecimal()
         )
@@ -343,17 +359,7 @@ class Agent:
             if route == "other" and not explicit_review:
                 return Reply("Your bill review is still pending. Answer the review question or say ‘cancel’ to start another request.",
                              ("REVIEW_PENDING",))
-            if self._has_pending_preference():
-                return Reply("Please confirm or cancel your pending preference first.",
-                             ("MEMORY_CONSENT_REQUIRED",))
-            if self._foreign_account(text):
-                return Reply("I can review bills and requests for the current demo account.",
-                             ("BILL_SCOPE_REFUSED",))
-            self.pending = None
-            code, message = self.reviews.respond(
-                text, self.connection, self.customer_id, self.session_date, self._emit,
-            )
-            return Reply(message, (code,))
+            return self._bill_review_turn(text)
         self.reviews.last_submission = None
 
         previous = self.pending
@@ -410,17 +416,13 @@ class Agent:
 
         receipt_request = re.fullmatch(r"(?:find|check|show) (?:reading )?receipt\s+(\S+)", lowered)
         if receipt_request:
-            result, code = self._run_tool(
-                "get_reading_receipt", {"operation_id": receipt_request[1]}, 0,
-                lambda: get_reading_receipt(self.connection, self.customer_id, receipt_request[1]),
-                failure_code="TOOL_UNAVAILABLE",
-            )
+            result, code = self._customer_receipt(receipt_request[1])
             receipt = result.data if result is not None else None
             if receipt is not None:
                 message = (f"Receipt {receipt.operation_id}: {receipt.value_kwh} kWh "
                            f"for meter {receipt.meter_id} on {receipt.reading_date}.")
             elif result is None:
-                message = "Receipt lookup is currently unavailable."
+                message = self._unavailable("meter-reading", code)
             else:
                 message = "No matching receipt was found for this account."
             return Reply(message, (code,), (ReplyStep(code, message, receipt),))
@@ -460,6 +462,15 @@ class Agent:
                 ("CLARIFICATION_REQUIRED",),
             )
 
+        if len(intents) == 1 and intents[0].kind is IntentKind.BILL_REVIEW:
+            intent = intents[0]
+            if plan is not None and not force_model:
+                try:
+                    intent, = parse_plan(json.dumps({"intents": [intent_payload(intent)]}), text, self.areas)
+                except PlanError:
+                    return Reply("Please restate the bill or claimed usage you want reviewed.", ("CLARIFICATION_REQUIRED",))
+            return self._bill_review_turn(text, intent)
+
         if len(intents) == 1 and intents[0].kind is IntentKind.MEMORY:
             intent = intents[0]
             return self._memory_reply(intent.memory_action, intent.memory_key, intent.memory_value, text=text)
@@ -468,6 +479,29 @@ class Agent:
             self._emit("decision", code="REPLACED_PENDING_LOOKUP")
         self.pending = None
         return self._execute(PendingPlan(intents, self._foreign_account(text)), deadline, text)
+
+    def _bill_review_turn(self, text, intent=None):
+        if not self.bill_review_enabled:
+            return Reply("I can help with electricity bill and outage lookups.", ("UNSUPPORTED",))
+        if self._has_pending_preference():
+            return Reply("Please confirm or cancel your pending preference first.", ("MEMORY_CONSENT_REQUIRED",))
+        if self._foreign_account(text):
+            return Reply("I can review bills and requests for the current demo account.", ("BILL_SCOPE_REFUSED",))
+        self.pending = None
+        self._turn_slots["intent_kinds"] = [IntentKind.BILL_REVIEW.value]
+
+        def dispatch(tool, args, operation, describe):
+            return self._run_tool(tool, args, operation, failure_code="REVIEW_SERVICE_UNAVAILABLE", describe=describe)
+
+        code, message = self.reviews.respond(text, self.connection, self.customer_id, self.session_date, self._emit,
+                                             dispatch=dispatch, intent=intent, exact_approval=True)
+        if code == "CIRCUIT_OPEN":
+            message = self._unavailable("bill-review", code)
+            if self.reviews.draft is not None:
+                message += " The review draft is still waiting for your confirmation."
+        if code == "REVIEW_CONFIRMATION_REQUIRED" and "exactly" not in message:
+            message += " Reply exactly yes or no."
+        return Reply(message, (code,), (ReplyStep(code, message, self.reviews.last_result),))
 
     def _clear_preference_context(self, scrub_count: int) -> None:
         self.tool_outputs.clear()
@@ -775,14 +809,16 @@ class Agent:
                 message = (f"That reading was already saved. Receipt {receipt.operation_id}: "
                            f"{receipt.value_kwh} kWh for meter {receipt.meter_id} on {receipt.reading_date}.")
                 return False, ReplyStep(code, message, receipt)
-            if result.code is Outcome.READING_SCOPE_REFUSED:
+            if code in {"CIRCUIT_OPEN", "TOOL_UNAVAILABLE"}:
+                message = self._unavailable("meter-reading", code)
+            elif result.code is Outcome.READING_SCOPE_REFUSED:
                 message = "I can submit readings only for the meter owned by this account."
             elif result.code is Outcome.READING_CONFLICT:
                 message = "That reading date or operation conflicts with an existing reading."
             else:
                 message = "That reading is invalid: check the date and kWh delta from the previous reading."
             return False, ReplyStep(code, message)
-        if intent.kind is IntentKind.UNSUPPORTED:
+        if intent.kind in {IntentKind.UNSUPPORTED, IntentKind.BILL_REVIEW, IntentKind.MEMORY}:
             return False, ReplyStep("UNSUPPORTED", "I can help with electricity bill and outage lookups.")
         if intent.kind is IntentKind.BILL and plan.foreign_account_requested:
             return False, ReplyStep("BILL_SCOPE_REFUSED", "I can check bills for the current demo account.")
@@ -793,18 +829,19 @@ class Agent:
                 self._emit("decision", code="AREA_DEFAULTED", grounding={"area": "preference"})
             else:
                 return True, ReplyStep("AREA_REQUIRED", self._ask_area())
-        step = self._call_tool(intent, plan.next_index)
+        step = self._call_tool(intent)
         if step.code == Outcome.AREA_UNKNOWN.value:
             return True, replace(step, text=self._ask_area())
         return False, step
 
-    def _submit_approved_reading(self, operation_id: str) -> Reply:
-        self.connection.execute(
-            """UPDATE reading_operations SET state = 'APPROVED'
-               WHERE operation_id = ? AND customer_id = ? AND state = 'PENDING_APPROVAL'""",
-            (operation_id, self.customer_id),
-        )
-        self.connection.commit()
+    def _submit_approved_reading(self, operation_id: str, *, grant: bool) -> Reply:
+        if grant:
+            self.connection.execute(
+                """UPDATE reading_operations SET state = 'APPROVED'
+                   WHERE operation_id = ? AND customer_id = ? AND state = 'PENDING_APPROVAL'""",
+                (operation_id, self.customer_id),
+            )
+            self.connection.commit()
 
         def recover_timeout() -> ToolResult | None:
             self.connection.rollback()
@@ -815,13 +852,21 @@ class Agent:
             return None
 
         result, code = self._run_tool(
-            "submit_reading", {"operation_id": operation_id}, 0,
+            "submit_reading", {"operation_id": operation_id},
             lambda: submit_reading(self.connection, self.customer_id, operation_id, self.session_date),
             failure_code="READING_SUBMIT_FAILED", recover_timeout=recover_timeout,
         )
         if result is None:
-            message = "I couldn't confirm whether the reading was saved. No receipt is available."
-            return Reply(message, (code,))
+            if code == "CIRCUIT_OPEN":
+                return Reply(self._unavailable("meter-reading", code), (code,))
+            try:
+                result = recover_timeout()
+            except (sqlite3.Error, OSError):
+                self._emit("reading_reconciliation", code="RECONCILIATION_FAILED")
+                return Reply(reading_failure_message(False), (code,))
+            if result is None:
+                return Reply(reading_failure_message(True), (code,))
+            code = result.code.value
 
         self.pending_reading_operation = None
         if result.code is Outcome.READING_SUBMITTED:
@@ -879,9 +924,16 @@ class Agent:
             return result
         finally:
             self._observe_tool(key, code, attempts)
-            self._emit("tool_end", call_id=call_id, tool=tool, code=code, status=status,
+            self._emit("tool_end", call_id=call_id, tool=tool, code=code, status=status, backend=False,
                        attempts=attempts, repeated_action=repeated_action,
                        latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
+
+    def _customer_receipt(self, operation_id):
+        return self._run_tool(
+            "get_reading_receipt", {"operation_id": operation_id},
+            lambda: get_reading_receipt(self.connection, self.customer_id, operation_id),
+            failure_code="TOOL_UNAVAILABLE",
+        )
 
     def _logged_receipt(self, operation_id):
         return self._log_tool(
@@ -894,31 +946,63 @@ class Agent:
         args = {"reading_kwh": value, "reading_date": day.isoformat()}
         if meter_id is not None:
             args["meter_id"] = meter_id
-        return self._log_tool(
+        result, code = self._run_tool(
             "prepare_reading", args,
             lambda: prepare_reading(
                 self.connection, self.customer_id, meter_id, self.session_date, value, day,
                 revisit_existing=self.revisit_existing_readings, read_existing_receipt=self._logged_receipt,
-            ),
-            lambda result: result.code.value,
+            ), failure_code="TOOL_UNAVAILABLE",
         )
+        return result if result is not None else ToolResult(Outcome(code))
 
-    def _cancel_reading(self, operation_id=None):
-        operation_id = operation_id or self.pending_reading_operation
-        return self._log_tool(
-            "cancel_reading", {"operation_id": operation_id},
-            lambda: cancel_reading(self.connection, operation_id, customer_id=self.customer_id),
-            lambda canceled: "READING_CANCELED" if canceled else "READING_CONFLICT", returns_bool=True,
+    def _cancel_reading(self, operation_id):
+        # Revocation is a local consent guard, independent of the cancel service.
+        self.connection.execute(
+            """UPDATE reading_operations SET state = 'PENDING_APPROVAL' WHERE operation_id = ?
+               AND customer_id = ? AND state = 'APPROVED'""", (operation_id, self.customer_id),
         )
+        self.connection.commit()
+
+        def cancel():
+            canceled = cancel_reading(self.connection, operation_id, customer_id=self.customer_id)
+            return ToolResult(Outcome.READING_CANCELED if canceled else Outcome.READING_CONFLICT)
+
+        return self._run_tool("cancel_reading", {"operation_id": operation_id}, cancel,
+                              failure_code="READING_CANCEL_FAILED")
+
+    def _discard_reading(self, *, lookup_cancel=False):
+        operation_id = self.pending_reading_operation
+        _, code = self._cancel_reading(operation_id)
+        self.pending = None
+        if code == "READING_CANCELED":
+            self.pending_reading_operation = None
+            return Reply("Reading submission canceled. No reading was saved.",
+                         ("LOOKUP_CANCELED" if lookup_cancel else code,))
+        if code == "READING_CONFLICT":
+            self.pending_reading_operation = None
+        prefix = self._unavailable("meter-reading", code) if code == "CIRCUIT_OPEN" else None
+        row = self.connection.execute(
+            "SELECT state FROM reading_operations WHERE operation_id = ? AND customer_id = ?",
+            (operation_id, self.customer_id),
+        ).fetchone()
+        return Reply(cancellation_failure_message(prefix, approval_withdrawn=bool(row and row["state"] == "PENDING_APPROVAL")),
+                     (code,))
+
+    def _unavailable(self, service, code):
+        observation = self._tool_observation or {}
+        if code == "CIRCUIT_OPEN":
+            return circuit_message(service, observation.get("retry_after_seconds") or 1)
+        return lookup_failure_message(service, observation.get("attempts", 0))
 
     def _run_tool(
-        self, tool: str, args: dict, index: int, operation: Callable[[], ToolResult], *,
-        failure_code: str, recover_timeout: Callable[[], ToolResult | None] | None = None,
-    ) -> tuple[ToolResult | None, str]:
-        call_id = f"{self.turn_index}:tool:{index + 1}"
+        self, tool: str, args: dict, operation: Callable, *,
+        failure_code: str, recover_timeout: Callable[[], ToolResult | None] | None = None, describe=None,
+    ) -> tuple[object | None, str]:
+        call_id = uuid4().hex
         self._emit("tool_start", call_id=call_id, tool=tool)
         start = monotonic()
         attempts = 0
+        retry_after = None
         key, problem = self._check_tool(tool, args)
         repeated_action = key in self._failed_actions
 
@@ -936,20 +1020,23 @@ class Agent:
                                              recover_timeout=recover_timeout,
                                              on_circuit_open=lambda: self._emit("circuit_opened", call_id=call_id, tool=tool))
                 result = call.value
-                code = result.code.value
-            except CircuitOpenError:
+                code = describe(result) if describe is not None else result.code.value
+            except CircuitOpenError as error:
+                retry_after = error.retry_after
                 result, code = None, "CIRCUIT_OPEN"
             except (sqlite3.Error, RuntimeError, OSError):
                 result, code = None, failure_code
         self._observe_tool(key, code, attempts, use_circuit=True)
+        if retry_after is not None:
+            self._tool_observation["retry_after_seconds"] = retry_after
         self._emit("tool_end", call_id=call_id, tool=tool, code=code,
-                   attempts=attempts, repeated_action=repeated_action,
+                   attempts=attempts, repeated_action=repeated_action, retry_after_seconds=retry_after,
                    latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
         if result is not None:
-            self.tool_outputs.append({"index": len(self.tool_outputs), "tool": tool, "outcome": result.code.value})
+            self.tool_outputs.append({"index": len(self.tool_outputs), "tool": tool, "outcome": code})
         return result, code
 
-    def _call_tool(self, intent: Intent, index: int) -> ReplyStep:
+    def _call_tool(self, intent: Intent) -> ReplyStep:
         if intent.kind is IntentKind.BILL:
             def operation():
                 return get_bill(
@@ -965,7 +1052,7 @@ class Agent:
             tool = "get_outage"
             args = {"area": intent.area}
 
-        result, code = self._run_tool(tool, args, index, operation, failure_code="TOOL_UNAVAILABLE")
+        result, code = self._run_tool(tool, args, operation, failure_code="TOOL_UNAVAILABLE")
         if result is not None:
             if isinstance(result.data, Bill):
                 self._turn_slots.update(bill_id=result.data.bill_id, period=result.data.period)
@@ -973,8 +1060,10 @@ class Agent:
                 self._turn_slots["area"] = intent.area.upper()
             return ReplyStep(code, display(result, style=self.memory.get_preference("reply_style"),
                                            session_date=self.session_date, area=intent.area), result.data)
+        if code in {"CIRCUIT_OPEN", "TOOL_UNAVAILABLE"}:
+            service = "bill" if intent.kind is IntentKind.BILL else "outage"
+            return ReplyStep(code, self._unavailable(service, code))
         message = {
-            "CIRCUIT_OPEN": "The lookup service is temporarily unavailable.",
             "REPEATED_ACTION_BLOCKED": "I skipped the repeated lookup because it already failed in this turn.",
             "TOOL_ACTION_LIMIT": "I reached the action limit for this request.",
             "BILL_NOT_FOUND": "No matching bill was found for this account.",

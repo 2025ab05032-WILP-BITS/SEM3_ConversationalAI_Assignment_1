@@ -28,7 +28,7 @@ class Adaptation:
 
 def intent_payload(intent):
     args = {}
-    for key in ("bill_id", "period", "area", "reading_kwh", "reading_date", "meter_id"):
+    for key in ("bill_id", "period", "area", "reading_kwh", "reading_date", "meter_id", "claimed_units"):
         value = getattr(intent, key)
         if value is not None:
             args[key] = value
@@ -71,7 +71,7 @@ def validate_adaptation(content, text, areas, original, next_index):
         for step in replacement[next_index:]:
             if step.area is not None and step.area not in areas:
                 raise PlanError("UNKNOWN_AREA")
-            if step.kind.value in {"reading_submit", "memory"} and step not in original[next_index:]:
+            if step.kind.value in {"reading_submit", "memory", "bill_review"} and step not in original[next_index:]:
                 raise PlanError("UNAUTHORIZED_READING_CHANGE")
         return Adaptation(decision, reason, replacement)
     return Adaptation(decision, reason, question=question)

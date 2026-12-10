@@ -19,7 +19,7 @@ from service_mate.llm import (
     DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens, resolve_default_model,
 )
 from service_mate.memory import FIRST_SERVICE_QUESTION, MemoryStore, recall_first_service
-from service_mate.reliability import FailureSimulator
+from service_mate.reliability import DEFAULT_FAILURE_RATE, DEFAULT_FAILURE_SEED, FailureSimulator
 from service_mate.tools import ReadingReceipt, pending_readings, reading_problem
 
 
@@ -107,11 +107,11 @@ class CustomerSession:
     settings: ModelSettings = field(default_factory=lambda: ModelSettings(
         model=os.environ.get("SERVICEMATE_UI_MODEL") or resolve_default_model(),
         base_url=os.environ.get("SERVICEMATE_OLLAMA_URL", DEFAULT_URL),
-        prompt="v4",
+        prompt="v5",
     ))
     mode: str = "react"
-    failure_rate: float = 0.0
-    failure_seed: int = 34
+    failure_rate: float = DEFAULT_FAILURE_RATE
+    failure_seed: int = DEFAULT_FAILURE_SEED
     scripts: tuple[str, ...] = ()
     session_id: str = field(default_factory=lambda: uuid4().hex, init=False)
     transcript: list[ChatTurn] = field(default_factory=list, init=False)
@@ -126,9 +126,14 @@ class CustomerSession:
     _tool_outputs: list[dict] = field(default_factory=list, init=False)
     reviews: BillReviewFlow = field(default_factory=BillReviewFlow, init=False)
     _failures: FailureSimulator = field(init=False)
+    _logged_failure_rate: float | None = field(default=None, init=False)
 
     def __post_init__(self):
         self._failures = FailureSimulator(self.failure_rate, self.failure_seed, self.scripts)
+
+    def set_failure_simulation(self, enabled: bool) -> None:
+        self.failure_rate = DEFAULT_FAILURE_RATE if enabled else 0.0
+        self._failures.rate = self.failure_rate
 
     @property
     def log(self) -> Path:
@@ -197,6 +202,9 @@ class CustomerSession:
                            seed=self.settings.seed, few_shot=self.settings.few_shot,
                            failure_rate=self.failure_rate, failure_seed=self.failure_seed,
                            failure_scripts=self.scripts)
+            elif self._logged_failure_rate is not None and self._logged_failure_rate != self.failure_rate:
+                audit.emit("failure_policy_changed", failure_rate=self.failure_rate, failure_seed=self.failure_seed)
+            self._logged_failure_rate = self.failure_rate
 
             agent = Agent(connection, self.account, self.day, model, audit, mode=self.mode,
                           session_id=self.session_id, failures=self._failures, revisit_existing_readings=True,

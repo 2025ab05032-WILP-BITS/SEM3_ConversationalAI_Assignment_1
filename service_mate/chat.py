@@ -18,7 +18,7 @@ from .llm import (
     DEFAULT_URL, MODEL_TAG, ModelError, ModelSettings, OllamaInterpreter,
     list_installed_models, resolve_default_model,
 )
-from .reliability import FailureSimulator
+from .reliability import DEFAULT_FAILURE_RATE, DEFAULT_FAILURE_SEED, FailureSimulator
 
 
 HELP = (
@@ -45,7 +45,7 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
     chat.add_argument("--offline", action="store_true",
                       help="Use direct commands and bill-review chat without starting Ollama.")
-    chat.add_argument("--prompt", choices=("v1", "v2", "v3", "v4"), default="v4")
+    chat.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5"), default="v5")
     chat.add_argument("--context-tokens", type=int, default=ModelSettings.context_tokens)
     chat.add_argument("--reply-tokens", type=int, default=ModelSettings.reply_tokens)
     chat.add_argument("--few-shot", action="store_true")
@@ -54,10 +54,12 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--mode", choices=("react", "plan", "baseline"), default="react")
     chat.add_argument("--log", type=Path, default=Path("runtime/chat.jsonl"))
     chat.add_argument("--io", choices=("terminal", "jsonl"), default="terminal")
-    chat.add_argument("--failure-rate", type=float, nargs="?", const=0.20, default=0.0,
-                      help="Failure probability from 0 to 1. The flag alone uses 0.20. Off by default.")
-    chat.add_argument("--failure-seed", type=int, default=34,
+    chat.add_argument("--failure-rate", type=float, nargs="?", const=DEFAULT_FAILURE_RATE, default=DEFAULT_FAILURE_RATE,
+                      help="Backend failure probability. Defaults to 0.20. Use 0 for deterministic demos.")
+    chat.add_argument("--failure-seed", type=int, default=DEFAULT_FAILURE_SEED,
                       help="Seed for simulated backend failures. Defaults to 34.")
+    chat.add_argument("--no-bill-review", action="store_false", dest="bill_review_enabled",
+                      help="Disable the bill review workflow for comparisons.")
     chat.add_argument("--failure-script", action="append", default=[], metavar="TOOL=STEP,STEP",
                       help="Script backend attempts with ok, fail, or submit_reading=commit-timeout. "
                            "Repeat for different tools.")
@@ -121,9 +123,10 @@ def _message(line: str, *, structured: bool) -> str:
     return entry["text"]
 
 
-def _loop(agent: Agent, session_id: str, *, structured: bool) -> None:
+def _loop(agent: Agent, session_id: str, *, structured: bool, failure_rate: float, failure_seed: int) -> None:
     if structured:
-        _output({"event": "session_started", "session_id": session_id})
+        _output({"event": "session_started", "session_id": session_id,
+                 "failure_rate": failure_rate, "failure_seed": failure_seed})
     else:
         print(f"ServiceMate session {session_id}. Type /help for available commands.")
     while True:
@@ -172,21 +175,24 @@ def run_chat(args: argparse.Namespace) -> int:
         with open_log(args.log) as stream:
             audit = AuditLog(stream, session_id)
             agent = Agent(connection, args.customer, session_date, interpreter, audit,
-                          mode=args.mode, session_id=session_id, failures=failures, direct_bills=args.offline)
+                          mode=args.mode, session_id=session_id, failures=failures, direct_bills=args.offline,
+                          bill_review_enabled=args.bill_review_enabled)
             if not use_menu and not args.offline:
                 interpreter.check_available()
             if args.io == "terminal":
                 print("Using direct commands." if args.offline else f"Using Ollama model {settings.model}.")
+                print(f"V34 backend failure simulation: {args.failure_rate:.0%} (seed {args.failure_seed}).")
             audit.emit(
                 "session_started", customer_ref=customer_reference(agent.customer_id),
                 session_date=session_date.isoformat(), model=None if args.offline else settings.model, prompt=settings.prompt,
                 prompt_sha256=None if args.offline else interpreter.prompt_hash, few_shot=settings.few_shot,
                 temperature=settings.temperature, seed=settings.seed, mode=args.mode,
                 failure_rate=args.failure_rate, failure_seed=args.failure_seed,
-                failure_scripts=args.failure_script,
+                failure_scripts=args.failure_script, bill_review_enabled=args.bill_review_enabled,
             )
             try:
-                _loop(agent, session_id, structured=args.io == "jsonl")
+                _loop(agent, session_id, structured=args.io == "jsonl",
+                      failure_rate=args.failure_rate, failure_seed=args.failure_seed)
             finally:
                 audit.emit("session_ended", turn_index=agent.turn_index)
     return 0

@@ -72,7 +72,8 @@ def _session_controls(active: CustomerSession) -> None:
             few_shot = run.checkbox("Add few-shot examples", value=active.settings.few_shot)
             context_tokens = run.number_input("Context tokens", min_value=256, value=active.settings.context_tokens, step=128)
             reply_tokens = run.number_input("Reply tokens", min_value=1, value=active.settings.reply_tokens, step=32)
-            rate = run.selectbox("Random tool failures", [0.0, 0.2], format_func=lambda x: f"{x:.0%}")
+            simulate = run.checkbox("Simulate V34 backend failures (20%)", value=active.failure_rate > 0)
+            rate = 0.20 if simulate else 0.0
             seed = run.number_input("Failure seed", step=1, value=34)
             if st.form_submit_button("Start session", type="primary"):
                 if reply_tokens >= context_tokens - 64:
@@ -133,7 +134,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
                       "Actual": f"{before_approval[0]} readings, {before_approval[1]} episodes",
                       "Check": "Pass" if before_approval == (0, 0) else "Fail"})
         if name == SCENARIOS[5]:
-            current = CustomerSession(database, folder, current.account, current.day, settings=active.settings)
+            current = CustomerSession(database, folder, current.account, current.day, settings=active.settings, failure_rate=0.0)
             sessions.append(current)
         exercise("yes", ("READING_SUBMITTED",), approval=current.account_view().approval_target)
         exercise("yes", ("READING_RECEIPT_FOUND",))
@@ -155,7 +156,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
         exercise("If North has an outage, show my bill.", ("OUTAGE_ACTIVE", "BILL_FOUND"),
                  (north, conditional))
         current = CustomerSession(database, folder, current.account, current.day,
-                                  settings=active.settings, mode="baseline")
+                                  settings=active.settings, mode="baseline", failure_rate=0.0)
         sessions.append(current)
         exercise("If East has an outage, show my bill. (Static baseline)",
                  ("OUTAGE_CLEAR", "BILL_FOUND"), (east, conditional))
@@ -173,7 +174,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
                 raise RuntimeError(f"Dated memory process {phase} failed: {completed.stderr.strip()}")
             result = json.loads(completed.stdout)
             restarted = CustomerSession(database, process_dir, DEMO_ACCOUNT, day,
-                                        settings=active.settings)
+                                        settings=active.settings, failure_rate=0.0)
             restarted.session_id = result["session_id"]
             sessions.append(restarted)
             for check in result["checks"]:

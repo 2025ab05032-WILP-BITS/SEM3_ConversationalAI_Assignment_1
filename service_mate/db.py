@@ -10,8 +10,22 @@ from .contracts import BillStatus, normalize_code, parse_date, parse_period
 
 
 DEFAULT_SEED = Path(__file__).resolve().parent.parent / "data" / "seed.json"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 BUSY_TIMEOUT_MS = 3000
+
+SERVICE_EPISODES_SQL = """
+    CREATE TABLE IF NOT EXISTS service_episodes (
+        episode_id TEXT PRIMARY KEY NOT NULL,
+        customer_id TEXT NOT NULL REFERENCES customers(customer_id),
+        operation_id TEXT UNIQUE REFERENCES reading_operations(operation_id),
+        review_id INTEGER UNIQUE REFERENCES service_requests(id),
+        kind TEXT NOT NULL CHECK (kind IN ('METER_READING', 'BILL_REVIEW')),
+        created_at TEXT NOT NULL,
+        summary_code TEXT NOT NULL,
+        CHECK ((kind = 'METER_READING' AND review_id IS NULL)
+               OR (kind = 'BILL_REVIEW' AND review_id IS NOT NULL AND operation_id IS NULL))
+    )
+"""
 
 SERVICE_REQUEST_SCHEMA = (
     """
@@ -197,7 +211,7 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
             raise DatabaseError("Choose an empty file or a ServiceMate database.")
         for statement in SCHEMA:
             connection.execute(statement)
-    elif version not in {2, 3, 4}:
+    elif version not in {2, 3, 4, 5}:
         raise DatabaseError(f"Unsupported database schema version {version}.")
 
     if version < 2:
@@ -218,16 +232,7 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
             UNIQUE (meter_id, reading_date)
         )
         """,
-        """
-        CREATE TABLE IF NOT EXISTS service_episodes (
-            episode_id TEXT PRIMARY KEY NOT NULL,
-            customer_id TEXT NOT NULL REFERENCES customers(customer_id),
-            operation_id TEXT UNIQUE REFERENCES reading_operations(operation_id),
-            kind TEXT NOT NULL CHECK (kind IN ('METER_READING')),
-            created_at TEXT NOT NULL,
-            summary_code TEXT NOT NULL
-        )
-        """,
+        SERVICE_EPISODES_SQL,
         """
         CREATE TABLE IF NOT EXISTS conversation_turns (
             conversation_turn_id INTEGER PRIMARY KEY,
@@ -282,6 +287,17 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
         connection.execute(statement)
     if version in {2, 3}:
         _migrate_bill_reviews(connection, path)
+    if "review_id" not in {row["name"] for row in connection.execute("PRAGMA table_info(service_episodes)")}:
+        connection.execute("ALTER TABLE service_episodes RENAME TO service_episodes_v5")
+        connection.execute(SERVICE_EPISODES_SQL)
+        columns = "episode_id, customer_id, operation_id, kind, created_at, summary_code"
+        connection.execute(f"INSERT INTO service_episodes ({columns}) SELECT {columns} FROM service_episodes_v5")
+        connection.execute("DROP TABLE service_episodes_v5")
+    connection.execute(
+        """INSERT INTO service_episodes (episode_id, customer_id, review_id, kind, created_at, summary_code)
+           SELECT 'BR-E-' || id, customer_id, id, 'BILL_REVIEW', filed_on, 'REVIEW_FILED'
+           FROM service_requests WHERE true ON CONFLICT DO NOTHING"""
+    )
     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return version == 0
 
@@ -290,7 +306,7 @@ def _clear_database(connection: sqlite3.Connection) -> None:
     # Delete dependent records before the rows they reference.
     delete_order = (
         "conversation_turns", "customer_preferences", "pending_preferences",
-        "service_requests", "service_episodes", "reading_operations", "tool_circuits", "billing_ledger",
+        "service_episodes", "service_requests", "reading_operations", "tool_circuits", "billing_ledger",
         "billing_imports", "readings", "bills", "meters", "customers", "outages", "areas",
     )
     tables = {
@@ -343,6 +359,6 @@ def open_db(path: Path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 1:
             raise DatabaseError("Upgrade this version 1 database with init or import-billing first.")
-        if version not in {2, 3, 4, SCHEMA_VERSION}:
+        if version not in {2, 3, 4, 5, SCHEMA_VERSION}:
             raise DatabaseError(f"Unsupported database schema version {version}.")
         yield connection

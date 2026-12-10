@@ -14,7 +14,7 @@ HISTORY_POLICIES = ("recency", "relevance", "summary", "full")
 RECENT_IN_RELEVANCE = 1
 RETRIEVAL_WEIGHTS = (0.55, 0.30, 0.15)
 RECENCY_HALF_LIFE_DAYS = 7
-SERVICE_INTENTS = {"bill_lookup": "bill_lookup", "outage": "outage_lookup", "meter_reading": "reading_submit"}
+SERVICE_INTENTS = {"bill_lookup": "bill_lookup", "outage": "outage_lookup", "meter_reading": "reading_submit", "bill_review": "bill_review"}
 SLOT_FIELDS = ("intent_kinds", "outcome_codes", "bill_id", "period", "area")
 IMPORTANT_FAILURES = frozenset({"READING_SUBMIT_FAILED", "CIRCUIT_OPEN", "TOOL_UNAVAILABLE"})
 
@@ -263,6 +263,16 @@ class MemoryStore:
                     "receipt_available": True}
             candidates.append((item, "reading_submit" in kinds, 1.0, row["ordinal"]))
 
+        for row in self.connection.execute(
+            """SELECT e.rowid AS ordinal, e.created_at, e.summary_code FROM service_episodes e
+               JOIN service_requests r ON r.id = e.review_id
+               WHERE e.customer_id = ? AND r.customer_id = ? AND e.created_at <= ?""",
+            (self.customer_id, self.customer_id, session_date.isoformat()),
+        ):
+            item = {"kind": "bill_review", "date": row["created_at"], "outcome": row["summary_code"],
+                    "review_available": True}
+            candidates.append((item, "bill_review" in kinds, 1.0, row["ordinal"]))
+
         history = self.connection.execute(
             """SELECT * FROM conversation_turns WHERE customer_id = ? AND session_date <= ?
                AND (summary_code != 'conversation' OR outcomes LIKE '%FAILED%' OR outcomes LIKE '%UNAVAILABLE%'
@@ -271,7 +281,7 @@ class MemoryStore:
         for row in history:
             entry = _turn_data(row)
             outcomes = entry["outcomes"].split(",")
-            if "READING_SUBMITTED" in outcomes or "READING_RECEIPT_FOUND" in outcomes:
+            if {"READING_SUBMITTED", "READING_RECEIPT_FOUND", "REVIEW_FILED", "REVIEW_ALREADY_FILED"}.intersection(outcomes):
                 continue  # The durable episode supplies the committed event once.
             kind = SERVICE_INTENTS.get(entry["summary_code"], "service_failure")
             if "READING_SUBMIT_FAILED" in outcomes:

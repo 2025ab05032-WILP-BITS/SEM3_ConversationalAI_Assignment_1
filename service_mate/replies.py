@@ -74,3 +74,31 @@ def remaining_steps_message(reason: str) -> str:
         "NOTHING_ELSE_POSSIBLE": "no remaining action could be completed safely",
     }[reason]
     return f"I skipped the remaining steps because {message}."
+
+
+def circuit_message(service: str, seconds: int) -> str:
+    return (f"The {service} service is temporarily unavailable. Nothing was changed. "
+            f"Please try again in about {seconds} seconds.")
+
+
+def lookup_failure_message(service: str, attempts: int) -> str:
+    if attempts <= 0:
+        return f"I couldn't reach the {service} service. I have not guessed the result."
+    unit = "attempt" if attempts == 1 else "attempts"
+    return f"I couldn't reach the {service} service after {attempts} {unit}. I have not guessed the result."
+
+
+def reading_failure_message(confirmed_absent: bool) -> str:
+    if not confirmed_absent:
+        return "I couldn't confirm whether the reading was saved because the receipt check failed."
+    return ("Your reading was not saved because the meter-reading service is unavailable. "
+            "It is still waiting; reply 'continue' later to try again.")
+
+
+def cancellation_failure_message(prefix: str | None = None, *, approval_withdrawn: bool) -> str:
+    message = "I couldn't cancel the reading request."
+    if approval_withdrawn:
+        message += " It is still pending and needs a new yes before it can be saved."
+    else:
+        message += " Check your reading status before trying again."
+    return f"{prefix} {message}" if prefix else message

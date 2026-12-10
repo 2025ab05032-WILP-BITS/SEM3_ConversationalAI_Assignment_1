@@ -24,6 +24,9 @@ def show() -> None:
         conversation = UserConversation(CustomerSession(database, runtime_root() / "audit", account))
         st.session_state["user_conversation"] = conversation
 
+    enabled = st.sidebar.toggle("Simulate V34 backend failures", value=conversation.service.failure_rate > 0)
+    conversation.service.set_failure_simulation(enabled)
+    st.sidebar.caption(f"Backend failures {conversation.service.failure_rate:.0%} · seed {conversation.service.failure_seed}")
     st.title("ServiceMate")
     try:
         account_view = conversation.service.account_view()
@@ -71,7 +74,7 @@ def _chat(conversation, account_view) -> None:
             st.text(draft.summary)
             confirm, edit, cancel = st.columns(3)
             if confirm.button("Submit request", type="primary", width="stretch"):
-                send("Yes, please.")
+                send("yes")
             if edit.button("Edit details", width="stretch"):
                 send("Edit")
             if cancel.button("Cancel request", width="stretch"):

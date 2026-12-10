@@ -5,6 +5,7 @@ from enum import Enum
 import json
 import re
 
+from .bill_review import BILL_ISSUE, BILL_TOPIC, MISSING_USAGE, REFERENCE, REVIEW_TOPIC, STATUS, USAGE_WORDS, _amount
 from .contracts import normalize_code, parse_date, parse_period
 from .memory import PREFERENCE_KEYS
 
@@ -36,6 +37,7 @@ STYLE_WORDS = {"BRIEF": r"\b(?:brief|short|concise)\b", "DETAILED": r"\b(?:detai
 
 class IntentKind(str, Enum):
     BILL = "bill_lookup"
+    BILL_REVIEW = "bill_review"
     OUTAGE = "outage_lookup"
     READING = "reading_submit"
     MEMORY = "memory"
@@ -63,6 +65,7 @@ class Intent:
     reading_date: str | None = None
     meter_id: str | None = None
     when: Dependency | None = None
+    claimed_units: int | None = None
     memory_action: str | None = None
     memory_key: str | None = None
     memory_value: str | None = None
@@ -232,6 +235,23 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents:
         except ValueError as error:
             raise PlanError("UNKNOWN_INTENT") from error
         args = item["args"]
+        if kind is IntentKind.BILL_REVIEW:
+            if len(entries) != 1 or "when" in item or not isinstance(args, dict):
+                raise PlanError("INVALID_SHAPE")
+            if args.keys() - {"bill_id", "period", "claimed_units"} or {"bill_id", "period"} <= args.keys():
+                raise PlanError("INVALID_ARGUMENT")
+            if not (REFERENCE.search(text) or REVIEW_TOPIC.search(text) and (STATUS.search(text) or BILL_TOPIC.search(text))
+                    or BILL_TOPIC.search(text) and BILL_ISSUE.search(text)
+                    or MISSING_USAGE.search(text) and USAGE_WORDS.search(text)):
+                raise PlanError("UNGROUNDED_INTENT")
+            grounded = {key: _grounded_arg(key, value, text, known_areas, {})[0]
+                        for key, value in args.items() if key != "claimed_units"}
+            claimed = args.get("claimed_units")
+            if "claimed_units" in args and (type(claimed) is not int or not 1 <= claimed <= 999999
+                                            or _amount(text) != claimed):
+                raise PlanError("UNGROUNDED_ARGUMENT")
+            plan.append(Intent(kind, claimed_units=claimed, **grounded))
+            continue
         if kind is IntentKind.MEMORY:
             if "when" in item or len(entries) != 1:
                 raise PlanError("INVALID_SHAPE")

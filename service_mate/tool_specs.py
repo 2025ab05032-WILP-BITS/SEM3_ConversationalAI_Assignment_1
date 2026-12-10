@@ -37,7 +37,7 @@ TOOL_SPECS = {
         "ownership": "Only the authenticated customer's meter may be used.",
         "confirmation": True, "idempotency": "One operation per meter and date. No reading is saved during preparation.",
         "outcomes": ["READING_CONFIRMATION_REQUIRED", "READING_INVALID", "READING_SCOPE_REFUSED",
-                     "READING_CONFLICT", "READING_RECEIPT_FOUND"],
+                     "READING_CONFLICT", "READING_RECEIPT_FOUND", "TOOL_UNAVAILABLE", "CIRCUIT_OPEN"],
     },
     "submit_reading": {
         "description": "Save the reading from a durably approved operation.",
@@ -62,7 +62,26 @@ TOOL_SPECS = {
         "properties": {"operation_id": {"type": "string", "pattern": OPERATION}},
         "ownership": "Only the current account's pending or approved operation can be discarded.",
         "confirmation": True, "idempotency": "Committed readings are never modified by cancellation.",
-        "outcomes": ["READING_CANCELED", "READING_CONFLICT"],
+        "outcomes": ["READING_CANCELED", "READING_CONFLICT", "READING_CANCEL_FAILED", "CIRCUIT_OPEN"],
+    },
+    "get_bill_review": {
+        "description": "Look up an owned bill review by reference or list recent reviews.",
+        "effect": "read", "required": [],
+        "properties": {"reference": {"type": "integer", "minimum": 1, "maximum": 9999999999999999}},
+        "ownership": "Only review requests for the authenticated account are visible.",
+        "confirmation": False, "idempotency": "Read-only review status.",
+        "outcomes": ["REVIEW_OPEN", "REVIEW_IN_REVIEW", "REVIEW_CLOSED", "REVIEW_NOT_FOUND",
+                     "REVIEW_REFERENCE_REQUIRED", "REVIEW_SERVICE_UNAVAILABLE", "CIRCUIT_OPEN"],
+    },
+    "file_bill_review": {
+        "description": "File the confirmed claim for a bill owned by the authenticated account.",
+        "effect": "write", "required": ["bill_id", "kind"],
+        "properties": {"bill_id": {"type": "string", "pattern": CODE},
+                       "kind": {"type": "string", "pattern": r"(?:MISSING_USAGE|BILL_CORRECTION)"},
+                       "claimed_units": {"type": "integer", "minimum": 1, "maximum": 999999}},
+        "ownership": "The draft and bill are tied to the authenticated account.",
+        "confirmation": True, "idempotency": "One review and service episode per owned bill and matching claim.",
+        "outcomes": ["REVIEW_FILED", "REVIEW_ALREADY_FILED", "BILL_NOT_FOUND", "REVIEW_SERVICE_UNAVAILABLE", "CIRCUIT_OPEN"],
     },
 }
 
@@ -70,6 +89,7 @@ INVALID_ARGUMENT = {
     "get_bill": "BILL_NOT_FOUND", "get_outage": "AREA_UNKNOWN", "prepare_reading": "READING_INVALID",
     "submit_reading": "READING_RECEIPT_NOT_FOUND", "get_reading_receipt": "READING_RECEIPT_NOT_FOUND",
     "cancel_reading": "READING_CONFLICT",
+    "get_bill_review": "REVIEW_NOT_FOUND", "file_bill_review": "REVIEW_SERVICE_UNAVAILABLE",
 }
 
 

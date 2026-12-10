@@ -255,6 +255,7 @@ def show() -> None:
     account = session.account_view()
     sync_privacy_widgets(session)
     st.title("Chat")
+    st.caption(f"Backend failures {session.failure_rate:.0%} · seed {session.failure_seed}")
     if not session.transcript:
         st.write("Check your electricity bill, look up a power outage, or submit a meter reading.")
     force_model = st.toggle(

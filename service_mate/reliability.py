@@ -2,7 +2,8 @@
 
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from math import ceil
 from random import Random
 import sqlite3
 import time
@@ -14,17 +15,26 @@ from .contracts import Outcome, ToolResult
 RETRY_DELAY_SECONDS = 0.150
 MAX_FAILURES = 3
 CIRCUIT_RESET_SECONDS = 31.0
-FAILURE_TOOLS = frozenset({"get_bill", "get_outage", "submit_reading"})
+DEFAULT_FAILURE_RATE = 0.20
+DEFAULT_FAILURE_SEED = 34
+FAILURE_TOOLS = frozenset({
+    "get_bill", "get_outage", "prepare_reading", "submit_reading", "get_reading_receipt", "cancel_reading",
+    "get_bill_review", "file_bill_review",
+})
 
 
 class CircuitOpenError(RuntimeError):
     """The tool is blocked while its persisted circuit is open."""
 
+    def __init__(self, tool_name: str, retry_after: int):
+        super().__init__(tool_name)
+        self.retry_after = retry_after
+
 
 class FailureSimulator:
     """Choose faults by seed or by an explicit sequence of backend attempts."""
 
-    def __init__(self, rate: float = 0.0, seed: int = 34, scripts: tuple[str, ...] = ()):
+    def __init__(self, rate: float = 0.0, seed: int = DEFAULT_FAILURE_SEED, scripts: tuple[str, ...] = ()):
         if not 0 <= rate <= 1:
             raise ValueError("Failure rate must be between 0 and 1.")
         self.rate = rate
@@ -47,7 +57,7 @@ class FailureSimulator:
         if script:
             step = script.popleft()
             return None if step == "ok" else step
-        if self.rate and self.random.random() < self.rate:
+        if tool in FAILURE_TOOLS and self.rate and self.random.random() < self.rate:
             return "fail"
         return None
 
@@ -68,9 +78,12 @@ class ToolAttempt:
 
 
 class ReliabilityController:
-    def __init__(self, connection: sqlite3.Connection, failures: FailureSimulator | None = None):
+    def __init__(self, connection: sqlite3.Connection, failures: FailureSimulator | None = None, *,
+                 retry: bool = True, circuit: bool = True):
         self.connection = connection
         self.failures = failures
+        self.retry = retry
+        self.circuit = circuit
 
     def _utcnow(self) -> datetime:
         return datetime.now(timezone.utc)
@@ -85,7 +98,7 @@ class ReliabilityController:
             self.connection.execute(
                 """INSERT INTO tool_circuits
                    (tool_name, state, consecutive_failures, opened_at, updated_at)
-                   VALUES (?, 'CLOSED', 0, NULL, ?)""",
+                   VALUES (?, 'CLOSED', 0, NULL, ?) ON CONFLICT(tool_name) DO NOTHING""",
                 (tool_name, now),
             )
             self.connection.commit()
@@ -106,24 +119,37 @@ class ReliabilityController:
         )
         self.connection.commit()
 
-    def _record_failure(self, tool_name: str) -> int:
-        row = self._row(tool_name)
-        failures = row["consecutive_failures"] + 1
+    def _record_failure(self, tool_name: str) -> tuple[int, bool]:
+        now = self._utcnow().isoformat()
+        with self.connection:
+            result = self.connection.execute(
+                """UPDATE tool_circuits SET consecutive_failures = consecutive_failures + 1,
+                   state = CASE WHEN ? AND consecutive_failures + 1 >= ? THEN 'OPEN' ELSE 'CLOSED' END,
+                   opened_at = CASE WHEN ? AND consecutive_failures + 1 >= ? THEN ? ELSE NULL END,
+                   updated_at = ?
+                   WHERE tool_name = ? RETURNING consecutive_failures, state""",
+                (self.circuit, MAX_FAILURES, self.circuit, MAX_FAILURES, now, now, tool_name),
+            ).fetchone()
+        return result["consecutive_failures"], result["state"] == "OPEN"
+
+    def _claim_probe(self, tool_name, row) -> None:
         now = self._utcnow()
-        opened_at = row["opened_at"]
-        if failures >= MAX_FAILURES:
-            opened_at = now.isoformat()
-            state = "OPEN"
-        else:
-            state = row["state"]
-        self.connection.execute(
-            """UPDATE tool_circuits
-               SET state = ?, consecutive_failures = ?, opened_at = ?, updated_at = ?
-               WHERE tool_name = ?""",
-            (state, failures, opened_at, now.isoformat(), tool_name),
-        )
-        self.connection.commit()
-        return failures
+        if row["opened_at"]:
+            opened = datetime.fromisoformat(row["opened_at"])
+            if opened.tzinfo is None:
+                opened = opened.replace(tzinfo=timezone.utc)
+            remaining = ceil(CIRCUIT_RESET_SECONDS - (now - opened).total_seconds())
+            if remaining > 0:
+                raise CircuitOpenError(tool_name, remaining)
+        # One connection can claim an expired circuit. A crashed probe ages out again.
+        with self.connection:
+            claimed = self.connection.execute(
+                """UPDATE tool_circuits SET opened_at = ? WHERE tool_name = ?
+                   AND state = 'OPEN' AND opened_at IS ?""",
+                (now.isoformat(), tool_name, row["opened_at"]),
+            ).rowcount
+        if not claimed:
+            raise CircuitOpenError(tool_name, ceil(CIRCUIT_RESET_SECONDS))
 
     def call(
         self, tool_name: str, operation: Callable[[], object], *,
@@ -133,17 +159,11 @@ class ReliabilityController:
     ) -> ReliabilityResult:
         """Retry backend failures and reconcile a timed-out write before retrying it."""
         row = self._row(tool_name)
-        probe = False
-        if row["state"] == "OPEN":
-            if row["opened_at"]:
-                opened = datetime.fromisoformat(row["opened_at"])
-                if opened.tzinfo is None:
-                    opened = opened.replace(tzinfo=timezone.utc)
-                if self._utcnow() - opened < timedelta(seconds=CIRCUIT_RESET_SECONDS):
-                    raise CircuitOpenError(tool_name)
-                probe = True
+        probe = self.circuit and row["state"] == "OPEN"
+        if probe:
+            self._claim_probe(tool_name, row)
 
-        limit = 1 if probe else MAX_FAILURES
+        limit = 1 if probe or not self.retry else MAX_FAILURES
         for attempt in range(1, limit + 1):
             scheduled = self.failures.next_fault(tool_name) if self.failures else None
             fault = None
@@ -179,10 +199,10 @@ class ReliabilityController:
                 self._record_success(tool_name)
                 return ReliabilityResult(value, attempt)
 
-            failures = self._record_failure(tool_name)
-            if failures >= MAX_FAILURES and on_circuit_open is not None:
+            _, opened = self._record_failure(tool_name)
+            if opened and on_circuit_open is not None:
                 on_circuit_open()
-            if attempt == limit or failures >= MAX_FAILURES or status == "RECONCILIATION_FAILED":
+            if attempt == limit or opened or status == "RECONCILIATION_FAILED":
                 break
             time.sleep(RETRY_DELAY_SECONDS)
 

@@ -20,7 +20,7 @@ NAMED_PERIOD = re.compile(rf"\b({'|'.join(MONTHS)})(?:\s+(\d{{4}}))?\b", re.I)
 ISO_PERIOD = re.compile(r"\b\d{4}-\d{2}(?![-\d])")
 BILL_ID = re.compile(r"\bB\d+\b", re.I)
 REFERENCE = re.compile(r"\bBR-(\d{1,16})\b", re.I)
-AMOUNT = re.compile(r"(?<![\w.,])([+-]?\d[\d,]*(?:\.\d+)?)\s*(?:kwh|units?)\b", re.I)
+AMOUNT = re.compile(r"(?<![\w.,])([+-]?\d[\d,]*(?:\.\d+)?)\s*(?:missing\s+)?(?:kwh|units?)\b", re.I)
 USAGE_WORDS = re.compile(r"\b(?:usage|consumption|units?|kwh)\b", re.I)
 SIMPLE_BILL = re.compile(
     rf"(?:please\s+)?(?:show(?: me)?|check|look up|can you show(?: me)?)\s+(?:my |the )?"
@@ -122,6 +122,13 @@ def _file_review(connection: sqlite3.Connection, customer: str, draft: ReviewDra
                  AND r.missing_kwh IS ? AND r.details = ? COLLATE NOCASE""",
             (customer, draft.bill.bill_id, draft.kind, draft.amount, draft.details),
         ).fetchone()
+        if row is not None:
+            connection.execute(
+                """INSERT INTO service_episodes
+                   (episode_id, customer_id, review_id, kind, created_at, summary_code)
+                   VALUES (?, ?, ?, 'BILL_REVIEW', ?, 'REVIEW_FILED') ON CONFLICT DO NOTHING""",
+                (f"BR-E-{row['id']}", customer, row["id"], row["filed_on"]),
+            )
     return (BillReview(*row) if row else None), created
 
 
@@ -163,6 +170,20 @@ def _trace_tool(trace, tool):
     return finish
 
 
+def _call_review_tool(trace, dispatch, tool, args, operation, describe):
+    if dispatch is not None:
+        return dispatch(tool, args, operation, describe)
+    finish = _trace_tool(trace, tool)
+    try:
+        value = operation()
+    except sqlite3.Error:
+        finish("TOOL_UNAVAILABLE")
+        raise
+    code = describe(value)
+    finish(code)
+    return value, code
+
+
 @dataclass
 class BillReviewFlow:
     """The structured context for a single customer's chat."""
@@ -172,6 +193,7 @@ class BillReviewFlow:
     pending_issue: str | None = None
     last_reference: int | None = None
     last_submission: BillReview | None = None
+    last_result: BillReview | None = None
 
     @property
     def pending(self) -> bool:
@@ -208,8 +230,15 @@ class BillReviewFlow:
             return "waiting for the missing kWh"
         return "waiting to clarify missing kWh vs. the reading on the meter"
 
-    def respond(self, text, connection, customer, day, trace) -> tuple[str, str]:
+    def respond(self, text, connection, customer, day, trace, *, dispatch=None, intent=None,
+                exact_approval=False) -> tuple[str, str]:
+        self.last_result = None
         command = review_choice(text)
+        if exact_approval:
+            if command in AFFIRMATIVE and text.strip().casefold().rstrip(".!?") != "yes":
+                return "REVIEW_CONFIRMATION_REQUIRED", "Reply exactly yes to submit or no to discard the bill review."
+            if command in NEGATIVE and command not in {"no", "cancel"}:
+                return "REVIEW_CONFIRMATION_REQUIRED", "Reply exactly yes to submit or no to discard the bill review."
         reference = REFERENCE.search(text)
         try:
             if reference or (STATUS.search(text) and (REVIEW_TOPIC.search(text) or self.draft is None)):
@@ -217,7 +246,7 @@ class BillReviewFlow:
                 selected = (int(reference[1]) - REFERENCE_OFFSET if reference else
                             None if latest else self.last_reference)
                 self.last_submission = None
-                return self._status(connection, customer, selected, bool(latest), trace)
+                return self._status(connection, customer, selected, bool(latest), trace, dispatch)
             if command in NEGATIVE and self.pending:
                 self.pending_issue = None
                 self.draft = None
@@ -226,50 +255,56 @@ class BillReviewFlow:
                 if not (BILL_ID.search(text) or ISO_PERIOD.search(text) or NAMED_PERIOD.search(text)
                         or re.search(r"\blatest(?: bill)?\b", text, re.I)):
                     return "BILL_PERIOD_REQUIRED", "Which bill should I review? Give me a month, a bill ID, or say ‘latest bill’."
-                return self._start(self.pending_issue, connection, customer, day, trace, bill_hint=text)
+                return self._start(self.pending_issue, connection, customer, day, trace, dispatch, bill_hint=text)
             if self.draft is None:
                 if self.last_submission and command in AFFIRMATIVE:
+                    self.last_result = self.last_submission
                     return "REVIEW_ALREADY_FILED", f"Your request was already submitted as **{self.last_submission.reference}**."
                 self.last_submission = None
                 if command in AFFIRMATIVE or command in NEGATIVE:
                     return "NO_PENDING_REVIEW", "There’s no review waiting for confirmation. Tell me which bill looks wrong."
-                return self._start(text, connection, customer, day, trace)
-            return self._continue(text, command, connection, customer, day, trace)
+                return self._start(text, connection, customer, day, trace, dispatch, intent=intent)
+            return self._continue(text, command, connection, customer, day, trace, dispatch)
         except sqlite3.Error:
             return "REVIEW_SERVICE_UNAVAILABLE", "I couldn’t verify the result. Check your request status before trying again."
 
-    def _status(self, connection, customer, reference, latest, trace):
-        finish = _trace_tool(trace, "get_bill_review")
-        try:
-            reviews = list_bill_reviews(connection, customer, reference)
-        except sqlite3.Error:
-            finish("TOOL_UNAVAILABLE")
-            raise
+    def _status(self, connection, customer, reference, latest, trace, dispatch):
+        def describe(reviews):
+            if not reviews:
+                return "REVIEW_NOT_FOUND"
+            if len(reviews) > 1 and reference is None and not latest:
+                return "REVIEW_REFERENCE_REQUIRED"
+            return f"REVIEW_{reviews[0].status}"
+
+        if reference is not None and reference < 1:
+            return "REVIEW_NOT_FOUND", "I couldn’t find that review request for this account."
+        args = {"reference": reference} if reference is not None else {}
+        reviews, code = _call_review_tool(trace, dispatch, "get_bill_review", args,
+                                          lambda: list_bill_reviews(connection, customer, reference), describe)
+        if reviews is None:
+            return code, "The bill-review lookup is temporarily unavailable."
         if not reviews:
-            code = "REVIEW_NOT_FOUND"
             message = ("I couldn’t find that review request for this account." if reference is not None
                        else "There are no filed bill reviews for this account yet.")
-        elif len(reviews) > 1 and reference is None and not latest:
-            code = "REVIEW_REFERENCE_REQUIRED"
+        elif code == "REVIEW_REFERENCE_REQUIRED":
             choices = ", ".join(f"{item.reference} ({item.title.lower()})" for item in reviews[:4])
             message = f"Which request should I check? Your recent references are {choices}."
         else:
-            review = reviews[0]
+            review = self.last_result = reviews[0]
             self.last_reference = review.id
-            code = f"REVIEW_{review.status}"
             message = {
                 "OPEN": f"**{review.reference}** is still open for review.",
                 "IN_REVIEW": f"**{review.reference}** is being reviewed.",
                 "CLOSED": f"**{review.reference}** is closed.",
             }[review.status]
-        finish(code)
         return code, message
 
-    def _start(self, text, connection, customer, day, trace, *, bill_hint=None):
+    def _start(self, text, connection, customer, day, trace, dispatch, *, bill_hint=None, intent=None):
         lookup = text if bill_hint is None else bill_hint
-        bill_id = BILL_ID.search(lookup)
+        matched_bill = BILL_ID.search(lookup)
+        bill_id = intent.bill_id if intent is not None and intent.bill_id else (matched_bill[0] if matched_bill else None)
         try:
-            period = billing_period(lookup, day)
+            period = None if bill_id else (intent.period if intent is not None and intent.period else billing_period(lookup, day))
         except ValueError:
             self.pending_issue = text
             return "BILL_PERIOD_REQUIRED", "Which billing month should I check? Use a month and year such as November 2026."
@@ -279,32 +314,34 @@ class BillReviewFlow:
             if not (explicit or BILL_TOPIC.search(text)):
                 self.pending_issue = text
                 return "BILL_PERIOD_REQUIRED", "Which bill should I review? Try “My November bill is missing 42 units.”"
-            finish = _trace_tool(trace, "get_bill")
-            try:
-                result = get_bill(connection, customer, day, period=period, bill_id=bill_id[0] if bill_id else None)
-            except sqlite3.Error:
-                finish("TOOL_UNAVAILABLE")
-                raise
-            finish(result.code.value)
+            args = {key: value for key, value in (("bill_id", bill_id), ("period", period)) if value is not None}
+            result, code = _call_review_tool(trace, dispatch, "get_bill", args,
+                                             lambda: get_bill(connection, customer, day, **args),
+                                             lambda value: value.code.value)
+            if result is None:
+                return code, "The bill lookup is temporarily unavailable. No review has been filed."
             bill = result.data
         if bill is None:
             self.last_bill = None
             return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Check the billing month or bill ID."
         self.last_bill = bill
         self.pending_issue = None
-        missing = MISSING_USAGE.search(text) and USAGE_WORDS.search(text)
+        units = intent.claimed_units if intent is not None else None
+        missing = units is not None or bool(MISSING_USAGE.search(text) and USAGE_WORDS.search(text))
         kind = "MISSING_USAGE" if missing else "BILL_CORRECTION"
-        draft = self.draft = ReviewDraft(bill, kind, _amount(text) if missing else None)
+        draft = self.draft = ReviewDraft(bill, kind, units if units is not None else _amount(text) if missing else None)
+        if units is not None and MISSING_USAGE.search(text) and not METER_READING.search(text):
+            draft.missing_usage_confirmed = True
         if not missing and (reason := re.search(r"(?i)(?:\bbecause\s+|[.!]\s+)(.+)$", text)):
             draft.details = " ".join(reason[1].split())
         code, question = self._question(draft)
         return code, f"I found your {bill.period} bill. {question}"
 
-    def _continue(self, text, command, connection, customer, day, trace):
+    def _continue(self, text, command, connection, customer, day, trace, dispatch):
         draft = self.draft
         if command in AFFIRMATIVE:
             if draft.ready:
-                return self._submit(draft, connection, customer, day, trace)
+                return self._submit(draft, connection, customer, day, trace, dispatch)
             return self._question(draft)
         change = EDIT.match(text)
         if change:
@@ -344,21 +381,24 @@ class BillReviewFlow:
             draft.missing_usage_confirmed = True
         return self._question(draft)
 
-    def _submit(self, draft, connection, customer, day, trace):
-        finish = _trace_tool(trace, "file_bill_review")
-        try:
-            review, created = _file_review(connection, customer, draft, day)
-        except sqlite3.Error:
-            finish("TOOL_UNAVAILABLE")
-            raise
+    def _submit(self, draft, connection, customer, day, trace, dispatch):
+        def describe(filed):
+            review, created = filed
+            return "BILL_NOT_FOUND" if review is None else ("REVIEW_FILED" if created else "REVIEW_ALREADY_FILED")
+
+        args = {"bill_id": draft.bill.bill_id, "kind": draft.kind}
+        if draft.amount is not None:
+            args["claimed_units"] = draft.amount
+        filed, code = _call_review_tool(trace, dispatch, "file_bill_review", args,
+                                        lambda: _file_review(connection, customer, draft, day), describe)
+        if filed is None:
+            return code, "I couldn’t verify a filed review. Your draft is still waiting; reply yes later to try again."
+        review, created = filed
         self.draft = None
         if review is None:
-            finish("BILL_NOT_FOUND")
             return "BILL_NOT_FOUND", "I couldn’t find that bill for this account. Please start a new review."
         self.last_reference = review.id
-        self.last_submission = review
-        code = "REVIEW_FILED" if created else "REVIEW_ALREADY_FILED"
-        finish(code)
+        self.last_submission = self.last_result = review
         if created:
             return code, f"Submitted as **{review.reference}**. It’s open for review."
         return code, f"**{review.reference}** was already filed for this bill and issue."

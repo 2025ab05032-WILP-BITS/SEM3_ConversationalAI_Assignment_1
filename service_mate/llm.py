@@ -214,7 +214,7 @@ class OllamaInterpreter:
         self.system = (PROMPTS / f"system_{settings.prompt}.txt").read_text(encoding="utf-8").strip()
         if settings.few_shot:
             examples_file = {
-                "v4": "few_shot_examples_v4.json", "v3": "few_shot_examples.json",
+                "v5": "few_shot_examples_v5.json", "v4": "few_shot_examples_v4.json", "v3": "few_shot_examples.json",
             }.get(settings.prompt, "few_shot_examples_v1v2.json")
             examples = (PROMPTS / examples_file).read_text(encoding="utf-8")
             self.system += "\n\nExamples of inputs and corresponding plans:\n" + examples

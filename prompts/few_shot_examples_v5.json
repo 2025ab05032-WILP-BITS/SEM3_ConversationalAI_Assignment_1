@@ -1,0 +1,206 @@
+[
+  {
+    "input": "I need invoice B853 and the outage status for Central.",
+    "intents": [
+      {
+        "kind": "bill_lookup",
+        "args": {
+          "bill_id": "B853"
+        }
+      },
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "CENTRAL"
+        }
+      }
+    ]
+  },
+  {
+    "input": "If there is no outage in Harbor, pull my invoice for 2024-03.",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "HARBOR"
+        }
+      },
+      {
+        "kind": "bill_lookup",
+        "args": {
+          "period": "2024-03"
+        },
+        "when": {
+          "after": 0,
+          "condition": "outage_clear"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Can you tell me if there is an outage?",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "input": "Show my latest bill.",
+    "intents": [
+      {
+        "kind": "bill_lookup",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "input": "Show bill B101.",
+    "intents": [
+      {
+        "kind": "bill_lookup",
+        "args": {
+          "bill_id": "B101"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Show my bill for 2026-10.",
+    "intents": [
+      {
+        "kind": "bill_lookup",
+        "args": {
+          "period": "2026-10"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Outage in North.",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "NORTH"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Any power outage?",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "input": "Check North for an outage. If it is active, show my latest bill.",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "NORTH"
+        }
+      },
+      {
+        "kind": "bill_lookup",
+        "args": {},
+        "when": {
+          "after": 0,
+          "condition": "outage_active"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Pay my bill.",
+    "intents": [
+      {
+        "kind": "unsupported",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "input": "Submit reading 1235.",
+    "intents": [
+      {
+        "kind": "reading_submit",
+        "args": {
+          "reading_kwh": 1235
+        }
+      }
+    ]
+  },
+  {
+    "input": "If there is no outage in East, submit reading 5500.",
+    "intents": [
+      {
+        "kind": "outage_lookup",
+        "args": {
+          "area": "EAST"
+        }
+      },
+      {
+        "kind": "reading_submit",
+        "args": {
+          "reading_kwh": 5500
+        },
+        "when": {
+          "after": 0,
+          "condition": "outage_clear"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Remember I like short answers",
+    "intents": [
+      {
+        "kind": "memory",
+        "args": {
+          "action": "save",
+          "key": "reply_style",
+          "value": "BRIEF"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Please forget my area",
+    "intents": [
+      {
+        "kind": "memory",
+        "args": {
+          "action": "forget",
+          "key": "preferred_area"
+        }
+      }
+    ]
+  },
+  {
+    "input": "Bill B101 is missing 42 kWh",
+    "intents": [
+      {
+        "kind": "bill_review",
+        "args": {
+          "bill_id": "B101",
+          "claimed_units": 42
+        }
+      }
+    ]
+  },
+  {
+    "input": "Check the status of BR-1042",
+    "intents": [
+      {
+        "kind": "bill_review",
+        "args": {}
+      }
+    ]
+  }
+]
