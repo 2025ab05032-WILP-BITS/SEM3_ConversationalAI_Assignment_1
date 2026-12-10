@@ -3,3 +3,6 @@ experiments/results/task2/**/raw.jsonl -text
 
 # Task 5 records hashes of raw benchmark inputs.
 experiments/results/task5/**/*.jsonl -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Keep the CLI audit bytes used by the Task 1 lifecycle digests.
+evidence/lifecycle/*.audit.jsonl -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
