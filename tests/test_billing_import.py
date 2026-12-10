@@ -152,7 +152,7 @@ class BillingImportTests(unittest.TestCase):
             )
             self.assertEqual(main(chat), 0)
         settings = interpreter.call_args.args[0]
-        self.assertEqual(settings.prompt, "v3")
+        self.assertEqual(settings.prompt, "v4")
         self.assertIn('"reading_submit"', OllamaInterpreter(settings).system)
         self.assertEqual(interpreter.return_value.complete.call_count, 1)
         self.assertIn("OUTAGE_CLEAR", output.getvalue())

@@ -256,12 +256,13 @@ class MemoryAgentTests(unittest.TestCase):
         recall = agent.turn("What do you remember about me?")
         self.assertIn("NORTH", recall.text)
 
-        deleted = agent.turn("forget preferred area")
+        self.assertEqual(agent.turn("forget preferred area").outcomes, ("MEMORY_CONSENT_REQUIRED",))
+        deleted = agent.turn("yes")
         self.assertEqual(deleted.outcomes, ("MEMORY_DELETED",))
 
         recall = agent.turn("What do you remember about me?")
         self.assertIn("do not remember", recall.text)
-        self.assertIn("Operational service history is kept separately", recall.text)
+        self.assertIn("Operational history contains", recall.text)
 
     def test_preference_proposal_and_value_never_enter_audit_log(self):
         import io
@@ -310,7 +311,7 @@ class PromptTrimmingTests(unittest.TestCase):
             "tool_outputs": [{"tool": "get_outage", "result": "service result " * 20} for _ in range(2)],
             "current_turn": "Check North outage now",
         }
-        retained, dropped = trim_prompt_parts(parts, token_counter, 300)
+        retained, dropped = trim_prompt_parts(parts, token_counter, 300, policy="oldest")
         baseline, baseline_dropped = trim_prompt_parts(parts, token_counter, 300, baseline=True)
         self.assertLess(token_counter(json.dumps(retained, separators=(",", ":"))), 300)
         self.assertTrue(retained["system_rules"])

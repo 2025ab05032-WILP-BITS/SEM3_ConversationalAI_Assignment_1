@@ -32,6 +32,12 @@ def intent_payload(intent):
         value = getattr(intent, key)
         if value is not None:
             args[key] = value
+    if intent.kind.value == "memory":
+        args = {"action": intent.memory_action}
+        if intent.memory_key is not None:
+            args["key"] = intent.memory_key
+        if intent.memory_value is not None:
+            args["value"] = intent.memory_value
     result = {"kind": intent.kind.value, "args": args}
     if intent.when is not None:
         result["when"] = {"after": intent.when.after, "condition": intent.when.condition.value}
@@ -65,7 +71,7 @@ def validate_adaptation(content, text, areas, original, next_index):
         for step in replacement[next_index:]:
             if step.area is not None and step.area not in areas:
                 raise PlanError("UNKNOWN_AREA")
-            if step.kind.value == "reading_submit" and step not in original[next_index:]:
+            if step.kind.value in {"reading_submit", "memory"} and step not in original[next_index:]:
                 raise PlanError("UNAUTHORIZED_READING_CHANGE")
         return Adaptation(decision, reason, replacement)
     return Adaptation(decision, reason, question=question)

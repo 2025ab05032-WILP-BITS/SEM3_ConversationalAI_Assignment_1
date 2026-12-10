@@ -60,17 +60,13 @@ def show() -> None:
                     choices = [*account.preferences, "all"]
                     key = st.selectbox("Preference to forget", choices,
                                        format_func=lambda value: PREFERENCES.get(value, "All preferences"))
-                    confirm = st.checkbox("Confirm deletion of the selected preference")
-                    if st.form_submit_button("Forget preference"):
-                        if not confirm:
-                            st.warning("Confirm the deletion to continue.")
-                        else:
-                            send(session, {
-                                "all": "forget all preferences",
-                                "preferred_area": "forget preferred area",
-                                "reply_style": "forget reply style",
-                            }[key])
-                            st.rerun()
+                    if st.form_submit_button("Review deletion"):
+                        send(session, {
+                            "all": "forget all preferences",
+                            "preferred_area": "forget preferred area",
+                            "reply_style": "forget reply style",
+                        }[key])
+                        st.rerun()
 
     with receipts:
         if account.receipts:

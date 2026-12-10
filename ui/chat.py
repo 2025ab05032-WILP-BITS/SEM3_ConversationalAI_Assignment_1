@@ -23,6 +23,14 @@ WARNINGS = {
 }
 
 
+def sync_privacy_widgets(session: CustomerSession) -> None:
+    revision = (session.session_id, session.transcript_revision)
+    if st.session_state.get("chat_privacy_revision") != revision:
+        st.session_state.pop("chat_edit", None)
+        st.session_state.pop("reading_guard_area", None)
+        st.session_state["chat_privacy_revision"] = revision
+
+
 def send(session: CustomerSession, text: str, plan: tuple[Intent, ...] | None = None, *,
          approval: str | None = None, force_model: bool = False) -> Reply:
     with st.status("ServiceMate is working…", expanded=False) as status:
@@ -35,7 +43,9 @@ def send(session: CustomerSession, text: str, plan: tuple[Intent, ...] | None = 
                 status.update(label="Checking for a saved reading receipt…")
 
         try:
-            return session.turn(text, plan, approval=approval, force_model=force_model, on_event=progress)
+            reply = session.turn(text, plan, approval=approval, force_model=force_model, on_event=progress)
+            sync_privacy_widgets(session)
+            return reply
         except (OSError, sqlite3.Error):
             status.update(label="ServiceMate could not complete the request", state="error")
             reply = Reply("The database or audit file is unavailable. Check for a saved receipt "
@@ -127,9 +137,14 @@ def approval_panel(session: CustomerSession, account: AccountView, *, prefix: st
             response = "continue" if approved else "yes"
         else:
             proposal = account.preference_proposal
-            st.subheader("Save this preference?")
-            st.write(f"{PREFERENCES[proposal['key']]} · **{proposal['value'].title()}**")
-            label = "Save preference"
+            if proposal.get("operation") == "forget":
+                st.subheader("Delete saved preferences?")
+                st.write(PREFERENCES.get(proposal["key"], "All preferences"))
+                label = "Delete preference"
+            else:
+                st.subheader("Save this preference?")
+                st.write(f"{PREFERENCES[proposal['key']]} · **{proposal['value'].title()}**")
+                label = "Save preference"
 
         can_edit = prefix == "chat" and account.reading is not None and response == "yes"
         actions = st.columns(3 if can_edit else 2)
@@ -238,6 +253,7 @@ def _guided_request(session: CustomerSession, force_model: bool) -> None:
 def show() -> None:
     session = st.session_state["customer_session"]
     account = session.account_view()
+    sync_privacy_widgets(session)
     st.title("Chat")
     if not session.transcript:
         st.write("Check your electricity bill, look up a power outage, or submit a meter reading.")

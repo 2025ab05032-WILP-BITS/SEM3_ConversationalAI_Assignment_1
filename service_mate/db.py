@@ -10,7 +10,7 @@ from .contracts import BillStatus, normalize_code, parse_date, parse_period
 
 
 DEFAULT_SEED = Path(__file__).resolve().parent.parent / "data" / "seed.json"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 BUSY_TIMEOUT_MS = 3000
 
 SERVICE_REQUEST_SCHEMA = (
@@ -197,7 +197,7 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
             raise DatabaseError("Choose an empty file or a ServiceMate database.")
         for statement in SCHEMA:
             connection.execute(statement)
-    elif version not in {2, 3}:
+    elif version not in {2, 3, 4}:
         raise DatabaseError(f"Unsupported database schema version {version}.")
 
     if version < 2:
@@ -237,6 +237,7 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
             session_date TEXT NOT NULL,
             summary_code TEXT NOT NULL,
             outcomes TEXT NOT NULL,
+            slots_json TEXT NOT NULL DEFAULT '{}',
             UNIQUE (session_id, turn_index)
         )
         """,
@@ -271,6 +272,12 @@ def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
     )
     for statement in runtime_tables:
         connection.execute(statement)
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(conversation_turns)")}
+    if "slots_json" not in columns:
+        connection.execute("ALTER TABLE conversation_turns ADD COLUMN slots_json TEXT NOT NULL DEFAULT '{}'")
+    customer_columns = {row["name"] for row in connection.execute("PRAGMA table_info(customers)")}
+    if "memory_revision" not in customer_columns:
+        connection.execute("ALTER TABLE customers ADD COLUMN memory_revision INTEGER NOT NULL DEFAULT 0")
     for statement in SERVICE_REQUEST_SCHEMA:
         connection.execute(statement)
     if version in {2, 3}:
@@ -336,6 +343,6 @@ def open_db(path: Path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if version == 1:
             raise DatabaseError("Upgrade this version 1 database with init or import-billing first.")
-        if version not in {2, 3, SCHEMA_VERSION}:
+        if version not in {2, 3, 4, SCHEMA_VERSION}:
             raise DatabaseError(f"Unsupported database schema version {version}.")
         yield connection

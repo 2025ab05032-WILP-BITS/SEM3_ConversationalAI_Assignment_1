@@ -1,23 +1,62 @@
-"""Session-scoped short-term history and approved customer preferences."""
+"""Customer-scoped conversation history and consented preferences."""
 
 from datetime import date
+import json
+from math import ceil
 import sqlite3
 
 
 PREFERENCE_KEYS = frozenset({"preferred_area", "reply_style"})
 FIRST_SERVICE_QUESTION = "What was the first service I asked about in this session?"
 FIRST_SERVICE_WINDOW = 6
-HISTORY_POLICIES = ("recency", "relevance")
+DEFAULT_HISTORY_POLICY = "recency"
+HISTORY_POLICIES = ("recency", "relevance", "summary", "full")
+RECENT_IN_RELEVANCE = 1
+RETRIEVAL_WEIGHTS = (0.55, 0.30, 0.15)
+RECENCY_HALF_LIFE_DAYS = 7
+SERVICE_INTENTS = {"bill_lookup": "bill_lookup", "outage": "outage_lookup", "meter_reading": "reading_submit"}
+SLOT_FIELDS = ("intent_kinds", "outcome_codes", "bill_id", "period", "area")
+IMPORTANT_FAILURES = frozenset({"READING_SUBMIT_FAILED", "CIRCUIT_OPEN", "TOOL_UNAVAILABLE"})
+
+
+def estimate_tokens(value) -> int:
+    return ceil(len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) / 4)
 
 
 def recall_first_service(entries: list[dict]) -> str | None:
     """Return the first service only when retained turns establish it."""
-    for expected, entry in enumerate(sorted(entries, key=lambda row: row["turn_index"]), 1):
+    turns = (row for row in entries if "turn_index" in row)
+    for expected, entry in enumerate(sorted(turns, key=lambda row: row["turn_index"]), 1):
         if entry["turn_index"] != expected:
             return None
         if entry["summary_code"] != "conversation":
             return entry["summary_code"]
     return None
+
+
+def retained_slot_sources(entries, areas, preferred_area):
+    sources = {"area": {}, "bill_id": {}, "period": {}}
+    if preferred_area in areas:
+        sources["area"][preferred_area] = "preference"
+    for entry in entries:
+        slots = entry.get("slots", {})
+        for key, values in sources.items():
+            value = slots.get(key)
+            if isinstance(value, str) and (key != "area" or value in areas):
+                values[value] = "history"
+    return sources
+
+
+def _turn_data(row) -> dict:
+    return {
+        "turn_index": row["turn_index"], "session_date": row["session_date"],
+        "summary_code": row["summary_code"], "outcomes": row["outcomes"],
+        "slots": json.loads(row["slots_json"]) if "slots_json" in row.keys() else {},
+    }
+
+
+def _turn_kinds(row) -> set[str]:
+    return set(row["slots"].get("intent_kinds", [])) or {SERVICE_INTENTS.get(row["summary_code"], "")}
 
 
 class MemoryStore:
@@ -26,20 +65,23 @@ class MemoryStore:
         self.customer_id = customer_id
         self.session_id = session_id
         self.pending_preference: dict | None = None
+        self.last_scrub_count = 0
+        self.last_preference_changed = False
 
     def record_turn(self, turn_index: int, session_date: date, summary: str,
-                    outcomes: tuple[str, ...] = ()) -> None:
+                    outcomes: tuple[str, ...] = (), *, slots=None) -> None:
+        slots = slots or {}
+        retained = {key: slots[key] for key in SLOT_FIELDS if key in slots}
         self.connection.execute(
             """INSERT OR REPLACE INTO conversation_turns
-               (customer_id, session_id, turn_index, session_date, summary_code, outcomes)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               (customer_id, session_id, turn_index, session_date, summary_code, outcomes, slots_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (self.customer_id, self.session_id, turn_index, session_date.isoformat(),
-             summary[:80], ",".join(outcomes)[:240]),
+             summary[:80], ",".join(outcomes)[:240], json.dumps(retained)),
         )
         self.connection.commit()
 
     def last_customer_service(self) -> str | None:
-        """Recall the latest service across sessions for the durable memory command."""
         row = self.connection.execute(
             """SELECT summary_code FROM conversation_turns
                WHERE customer_id = ? AND summary_code != 'conversation'
@@ -48,94 +90,213 @@ class MemoryStore:
         ).fetchone()
         return row["summary_code"] if row is not None else None
 
-    def short_history(self, limit: int | None = FIRST_SERVICE_WINDOW, policy: str = "recency") -> list[dict]:
-        """Read the current session window. The evaluator uses None for the full baseline."""
-        if policy not in HISTORY_POLICIES:
-            raise ValueError("Memory policy must be recency or relevance.")
-        if limit is not None and limit < 0:
-            raise ValueError("Memory limit must be nonnegative.")
-
+    def short_history(self, limit: int | None = FIRST_SERVICE_WINDOW, policy: str = DEFAULT_HISTORY_POLICY,
+                      current_intents=None) -> list[dict]:
+        if policy not in HISTORY_POLICIES or (limit is not None and limit < 0):
+            raise ValueError("Choose a supported memory policy and a nonnegative window.")
+        # Use a bounded SQL read for the default path. Other policies inspect the session to rank or summarize.
+        cap = limit if policy == "recency" and limit is not None else -1
         rows = self.connection.execute(
-            """SELECT turn_index, session_date, summary_code, outcomes
-               FROM conversation_turns WHERE customer_id = ? AND session_id = ?
-               ORDER BY CASE WHEN ? = 'relevance'
-                   AND (outcomes LIKE '%OUTAGE%' OR summary_code LIKE '%outage%') THEN 0 ELSE 1 END,
-                   turn_index DESC LIMIT ?""",
-            (self.customer_id, self.session_id, policy, -1 if limit is None else limit),
-        ).fetchall()
-        return [dict(row) for row in (reversed(rows) if policy == "recency" else rows)]
+            """SELECT * FROM conversation_turns WHERE customer_id = ? AND session_id = ?
+               ORDER BY turn_index DESC LIMIT ?""", (self.customer_id, self.session_id, cap),
+        )
+        newest = [_turn_data(row) for row in rows]
+        if policy == "full" or limit is None:
+            return list(reversed(newest))
+        if policy == "relevance":
+            if current_intents is None:
+                # Preserve the original outage-first comparison for callers without a query.
+                return sorted(newest, key=lambda row: "outage_lookup" not in _turn_kinds(row))[:limit]
+            kinds = set(current_intents)
+            recent = newest[:min(limit, RECENT_IN_RELEVANCE)]
+            ordered = sorted(newest[len(recent):], key=lambda row: not bool(kinds & _turn_kinds(row)))
+            return sorted((recent + ordered)[:limit], key=lambda row: row["turn_index"])
+
+        retained = list(reversed(newest[:limit]))
+        if policy == "summary" and newest[limit:]:
+            counts: dict[str, int] = {}
+            for entry in newest[limit:]:
+                label = entry["summary_code"].replace("_", " ")
+                counts[label] = counts.get(label, 0) + 1
+            return [{"summary": "Earlier turns: " + ", ".join(f"{value} {label}" for label, value in sorted(counts.items()))},
+                    *retained]
+        return retained
+
+    def preferences(self) -> dict[str, str]:
+        return dict(self.connection.execute(
+            """SELECT key, value FROM customer_preferences
+               WHERE customer_id = ? AND consented = 1 ORDER BY key""", (self.customer_id,),
+        ).fetchall())
+
+    def privacy_revision(self) -> int:
+        row = self.connection.execute("SELECT * FROM customers WHERE customer_id = ?", (self.customer_id,)).fetchone()
+        return row["memory_revision"] if row is not None and "memory_revision" in row.keys() else 0
+
+    def _advance_privacy_revision(self) -> None:
+        self.connection.execute("UPDATE customers SET memory_revision = memory_revision + 1 WHERE customer_id = ?",
+                                (self.customer_id,))
 
     def get_preference(self, key: str) -> str | None:
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
-        row = self.connection.execute(
-            """SELECT value FROM customer_preferences
-               WHERE customer_id = ? AND key = ? AND consented = 1""",
-            (self.customer_id, key),
-        ).fetchone()
-        return row["value"] if row is not None else None
+        return self.preferences().get(key)
 
     def propose_preference(self, key: str, value: str, session_date: date) -> str:
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
-        self.pending_preference = {
-            "key": key, "value": value, "proposed_date": session_date.isoformat(),
-        }
+        self.pending_preference = {"key": key, "value": value, "proposed_date": session_date.isoformat()}
         return value
 
     def approve_pending(self, key: str | None = None) -> str | None:
         pending = self.pending_preference
-        if pending is None or (key is not None and key != pending["key"]):
+        if pending is None or pending.get("operation") == "forget" or (key is not None and key != pending["key"]):
             return None
+        key, value = pending["key"], pending["value"]
+        with self.connection:
+            if not self.connection.in_transaction:
+                self.connection.execute("BEGIN IMMEDIATE")
+            old = self.get_preference(key)
+            self.connection.execute(
+                """INSERT INTO customer_preferences (customer_id, key, value, consented, updated_date)
+                   VALUES (?, ?, ?, 1, ?) ON CONFLICT(customer_id, key) DO UPDATE SET
+                   value = excluded.value, consented = 1, updated_date = excluded.updated_date""",
+                (self.customer_id, key, value, pending["proposed_date"]),
+            )
+            self.last_preference_changed = old is not None and old != value
+            self.last_scrub_count = self._scrub_area(old) if key == "preferred_area" and self.last_preference_changed else 0
+            self.connection.execute("DELETE FROM pending_preferences WHERE customer_id = ? AND key = ?",
+                                    (self.customer_id, key))
+            self._advance_privacy_revision()
         self.pending_preference = None
-        self.connection.execute(
-            """INSERT INTO customer_preferences (customer_id, key, value, consented, updated_date)
-               VALUES (?, ?, ?, 1, ?)
-               ON CONFLICT(customer_id, key) DO UPDATE SET
-               value = excluded.value, consented = 1, updated_date = excluded.updated_date""",
-            (self.customer_id, pending["key"], pending["value"], pending["proposed_date"]),
-        )
-        self.connection.commit()
-        return pending["value"]
+        return value
 
     def decline_pending(self) -> None:
         self.pending_preference = None
 
-    def forget_all(self) -> None:
-        self.connection.execute(
-            "DELETE FROM customer_preferences WHERE customer_id = ?",
-            (self.customer_id,),
-        )
-        self.connection.execute(
-            "DELETE FROM pending_preferences WHERE customer_id = ?",
-            (self.customer_id,),
-        )
-        self.connection.commit()
-        self.pending_preference = None
-
-    def forget_preference(self, key: str) -> None:
-        if key not in PREFERENCE_KEYS:
-            raise ValueError("Unknown preference key.")
-        self.connection.execute(
-            "DELETE FROM customer_preferences WHERE customer_id = ? AND key = ?",
-            (self.customer_id, key),
-        )
-        self.connection.execute(
-            "DELETE FROM pending_preferences WHERE customer_id = ? AND key = ?",
-            (self.customer_id, key),
-        )
-        self.connection.commit()
-        if self.pending_preference and self.pending_preference["key"] == key:
-            self.pending_preference = None
-
-    def summary(self) -> str:
+    def _scrub_area(self, value: str | None) -> int:
+        if value is None:
+            return 0
         rows = self.connection.execute(
-            """SELECT key, value FROM customer_preferences
-               WHERE customer_id = ? AND consented = 1
-               ORDER BY key""",
+            """SELECT conversation_turn_id, slots_json FROM conversation_turns WHERE customer_id = ?""",
             (self.customer_id,),
         ).fetchall()
-        if not rows:
+        edits = []
+        for row in rows:
+            slots = json.loads(row["slots_json"])
+            if slots.get("area") == value:
+                slots["area"] = None
+                edits.append((json.dumps(slots), self.customer_id, row["conversation_turn_id"]))
+        self.connection.executemany(
+            "UPDATE conversation_turns SET slots_json = ? WHERE customer_id = ? AND conversation_turn_id = ?", edits,
+        )
+        return len(edits)
+
+    def forget_all(self) -> int:
+        return self._forget(None)
+
+    def forget_preference(self, key: str) -> int:
+        if key not in PREFERENCE_KEYS:
+            raise ValueError("Unknown preference key.")
+        return self._forget(key)
+
+    def _forget(self, key: str | None) -> int:
+        where = "customer_id = ?" if key is None else "customer_id = ? AND key = ?"
+        params = (self.customer_id,) if key is None else (self.customer_id, key)
+        with self.connection:
+            if not self.connection.in_transaction:
+                self.connection.execute("BEGIN IMMEDIATE")
+            count = self._scrub_area(self.get_preference("preferred_area")) if key in (None, "preferred_area") else 0
+            self.connection.execute(f"DELETE FROM customer_preferences WHERE {where}", params)
+            self.connection.execute(f"DELETE FROM pending_preferences WHERE {where}", params)
+            self._advance_privacy_revision()
+        if self.pending_preference and (key is None or self.pending_preference["key"] == key):
+            self.pending_preference = None
+        return count
+
+    def summary(self) -> str:
+        preferences = self.preferences()
+        if not preferences:
             return "I do not remember any approved preferences for you."
-        details = ", ".join(f"{row['key']}={row['value']}" for row in rows)
+        details = ", ".join(f"{key}={value}" for key, value in preferences.items())
         return "I remember these approved preferences: " + details + "."
+
+    def operational_summary(self) -> str:
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM conversation_turns WHERE customer_id = ? AND summary_code != 'conversation'",
+            (self.customer_id,),
+        ).fetchone()[0]
+        receipts = self.connection.execute(
+            """SELECT COUNT(*) FROM reading_operations AS o JOIN readings AS r ON r.operation_id = o.operation_id
+               WHERE o.customer_id = ? AND o.state = 'COMMITTED'""", (self.customer_id,),
+        ).fetchone()[0]
+        last = (self.last_customer_service() or "none").replace("_", " ")
+        return (f"Operational history contains {count} service request turns and {receipts} reading receipts. "
+                f"Last service: {last}. Ask to forget a saved preference and confirm with yes. "
+                "Operational history is retained as a service record.")
+
+    def retrieve(self, current_intents, session_date: date, k: int, token_budget: int, *, policy="ranked") -> list[dict]:
+        """Rank scoped preferences, completed readings and service history under an estimated budget."""
+        if policy not in {"ranked", "recency", "insertion"} or k < 0 or token_budget < 0:
+            raise ValueError("Choose a supported retrieval policy and nonnegative limits.")
+        kinds = {getattr(intent, "value", intent) for intent in current_intents}
+        relevant = {"preferred_area": "outage_lookup", "reply_style": "memory"}
+        candidates = []
+        preference_rows = self.connection.execute(
+            """SELECT rowid AS ordinal, key, value, updated_date FROM customer_preferences
+               WHERE customer_id = ? AND consented = 1 AND updated_date <= ?""",
+            (self.customer_id, session_date.isoformat()),
+        )
+        for row in preference_rows:
+            item = {"kind": "preference", "key": row["key"], "value": row["value"], "date": row["updated_date"]}
+            candidates.append((item, relevant.get(row["key"]) in kinds or row["key"] in kinds, 0.5, row["ordinal"]))
+
+        episodes = self.connection.execute(
+            """SELECT e.rowid AS ordinal, substr(e.created_at, 1, 10) AS event_date, e.summary_code
+               FROM service_episodes AS e JOIN reading_operations AS o ON o.operation_id = e.operation_id
+               JOIN readings AS r ON r.operation_id = o.operation_id
+               WHERE e.customer_id = ? AND o.customer_id = ? AND o.state = 'COMMITTED'
+               AND substr(e.created_at, 1, 10) <= ?""",
+            (self.customer_id, self.customer_id, session_date.isoformat()),
+        )
+        for row in episodes:
+            item = {"kind": "reading_submit", "date": row["event_date"], "outcome": row["summary_code"],
+                    "receipt_available": True}
+            candidates.append((item, "reading_submit" in kinds, 1.0, row["ordinal"]))
+
+        history = self.connection.execute(
+            """SELECT * FROM conversation_turns WHERE customer_id = ? AND session_date <= ?
+               AND (summary_code != 'conversation' OR outcomes LIKE '%FAILED%' OR outcomes LIKE '%UNAVAILABLE%'
+                    OR outcomes LIKE '%CIRCUIT_OPEN%')""", (self.customer_id, session_date.isoformat()),
+        )
+        for row in history:
+            entry = _turn_data(row)
+            outcomes = entry["outcomes"].split(",")
+            if "READING_SUBMITTED" in outcomes or "READING_RECEIPT_FOUND" in outcomes:
+                continue  # The durable episode supplies the committed event once.
+            kind = SERVICE_INTENTS.get(entry["summary_code"], "service_failure")
+            if "READING_SUBMIT_FAILED" in outcomes:
+                kind = "reading_submit"
+            item = {"kind": kind, "date": entry["session_date"], "outcomes": outcomes,
+                    "slots": entry["slots"]}
+            importance = 0.9 if IMPORTANT_FAILURES.intersection(outcomes) else 0.25
+            matches = kind in kinds or bool(kinds & _turn_kinds(entry))
+            candidates.append((item, matches, importance, row["conversation_turn_id"]))
+
+        def rank(candidate):
+            item, matches, importance, ordinal = candidate
+            if policy == "insertion":
+                return ordinal, item["date"]
+            if policy == "recency":
+                return item["date"], ordinal
+            elapsed = (session_date - date.fromisoformat(item["date"])).days
+            relevance, recency, impact = RETRIEVAL_WEIGHTS
+            score = relevance * matches + recency * 0.5 ** (elapsed / RECENCY_HALF_LIFE_DAYS) + impact * importance
+            return score, item["date"], ordinal
+
+        selected = []
+        for item, *_ in sorted(candidates, key=rank, reverse=True):
+            if len(selected) >= k:
+                break
+            if estimate_tokens([*selected, item]) <= token_budget:
+                selected.append(item)
+        return selected

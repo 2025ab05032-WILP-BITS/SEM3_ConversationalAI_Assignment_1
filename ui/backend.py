@@ -18,7 +18,7 @@ from service_mate.intents import Intent
 from service_mate.llm import (
     DEFAULT_URL, ModelError, ModelSettings, OllamaInterpreter, measure_prompt_tokens, resolve_default_model,
 )
-from service_mate.memory import FIRST_SERVICE_QUESTION, HISTORY_POLICIES, MemoryStore, recall_first_service
+from service_mate.memory import FIRST_SERVICE_QUESTION, MemoryStore, recall_first_service
 from service_mate.reliability import FailureSimulator
 from service_mate.tools import ReadingReceipt, pending_readings, reading_problem
 
@@ -86,9 +86,12 @@ class TurnAudit(AuditLog):
         super().__init__(stream, session_id)
         self.callback = callback
         self.model_tokens: list[tuple[int | None, int | None]] = []
+        self.preference_replaced = False
 
     def emit(self, event, *, turn_index=None, **fields):
         super().emit(event, turn_index=turn_index, **fields)
+        if event == "decision" and fields.get("code") == "MEMORY_REPLACED":
+            self.preference_replaced = True
         if event == "model_end":
             self.model_tokens.append((fields["input_tokens"], fields["output_tokens"]))
         if self.callback is not None:
@@ -104,7 +107,7 @@ class CustomerSession:
     settings: ModelSettings = field(default_factory=lambda: ModelSettings(
         model=os.environ.get("SERVICEMATE_UI_MODEL") or resolve_default_model(),
         base_url=os.environ.get("SERVICEMATE_OLLAMA_URL", DEFAULT_URL),
-        prompt="v3",
+        prompt="v4",
     ))
     mode: str = "react"
     failure_rate: float = 0.0
@@ -118,6 +121,8 @@ class CustomerSession:
     _event_index: int = field(default=0, init=False)
     _receipt_id: str | None = field(default=None, init=False)
     _preference_proposal: dict | None = field(default=None, init=False)
+    _privacy_revision: int | None = field(default=None, init=False)
+    transcript_revision: int = field(default=0, init=False)
     _tool_outputs: list[dict] = field(default_factory=list, init=False)
     reviews: BillReviewFlow = field(default_factory=BillReviewFlow, init=False)
     _failures: FailureSimulator = field(init=False)
@@ -129,8 +134,24 @@ class CustomerSession:
     def log(self) -> Path:
         return self.log_dir / f"{self.session_id}.jsonl"
 
+    def _invalidate_preference_context(self):
+        self.transcript.clear()
+        self._preference_proposal = None
+        self._pending = None
+        self._awaiting_value = False
+        self._tool_outputs.clear()
+        self.transcript_revision += 1
+
+    def _sync_preferences(self, connection):
+        memory = MemoryStore(connection, self.account, self.session_id)
+        revision = memory.privacy_revision()
+        if self._privacy_revision is not None and revision != self._privacy_revision:
+            self._invalidate_preference_context()
+        self._privacy_revision = revision
+
     def account_view(self) -> AccountView:
         with open_db(self.database) as connection:
+            self._sync_preferences(connection)
             reading = _latest_reading_approval(connection, self.account, self.day)
             proposal = self._preference_proposal
             preferences = dict(connection.execute(
@@ -164,6 +185,7 @@ class CustomerSession:
     ) -> Reply:
         with write_database(self.database) as (connection, _), open_log(self.log) as stream:
             connection.commit()
+            self._sync_preferences(connection)
             audit = TurnAudit(stream, self.session_id, on_event)
             audit.event_index = self._event_index
             model = OllamaInterpreter(self.settings)
@@ -212,13 +234,14 @@ class CustomerSession:
                     self._awaiting_value = agent.awaiting_reading_value
                     self._turn_index = agent.turn_index
                     self._event_index = audit.event_index
+            self._privacy_revision = agent.memory.privacy_revision()
 
         for step in reply.steps:
             if isinstance(step.data, ReadingReceipt):
                 self._receipt_id = step.data.operation_id
-        if "MEMORY_DELETED" in reply.outcomes:
-            self.transcript.clear()
-            text = "Forget saved preference"
+        if "MEMORY_DELETED" in reply.outcomes or audit.preference_replaced:
+            self._invalidate_preference_context()
+            text = "Updated saved preferences"
         self.transcript.append(ChatTurn(text, reply, tuple(audit.model_tokens)))
         return reply
 
@@ -229,6 +252,12 @@ class UserConversation:
 
     service: CustomerSession
     messages: list[tuple[str, str]] = field(default_factory=list, init=False)
+    _transcript_revision: int = field(default=0, init=False)
+
+    def synchronize_transcript(self):
+        if self._transcript_revision != self.service.transcript_revision:
+            self.messages.clear()
+            self._transcript_revision = self.service.transcript_revision
 
     @property
     def review(self) -> BillReviewFlow:
@@ -247,9 +276,10 @@ class UserConversation:
             message = reply.text
             if "MODEL_UNAVAILABLE" in reply.outcomes:
                 message = "I’m having trouble answering that right now. Please try again."
-            if "MEMORY_DELETED" in reply.outcomes:
-                self.messages.clear()
-                text = "Forget saved preference"
+            revision_changed = self._transcript_revision != self.service.transcript_revision
+            self.synchronize_transcript()
+            if revision_changed and any(code in reply.outcomes for code in ("MEMORY_SAVED", "MEMORY_DELETED")):
+                text = "Updated saved preferences"
         except (DatabaseError, OSError, sqlite3.Error):
             message = "I couldn’t verify the result. Please check the request status before submitting again."
         self.messages.append((text, message))
@@ -294,11 +324,11 @@ class HistoryWindow:
     def first_service(self) -> str | None:
         return recall_first_service(self.entries)
 
-    def input_tokens(self, settings: ModelSettings) -> int:
+    def input_tokens(self, settings: ModelSettings, on_llm_call=None) -> int:
         if not self.entries:
             return 0
         payload = json.dumps(self.entries, ensure_ascii=False, separators=(",", ":"))
-        return measure_prompt_tokens(settings, payload)
+        return measure_prompt_tokens(settings, payload, on_llm_call=on_llm_call)
 
 
 def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWindow]:
@@ -307,7 +337,7 @@ def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWi
         connection.execute("BEGIN")
         memory = MemoryStore(connection, session.account, session.session_id)
         baseline = memory.short_history(limit=None)
-        retained = {policy: memory.short_history(limit, policy) for policy in HISTORY_POLICIES}
+        retained = {policy: memory.short_history(limit, policy) for policy in ("recency", "relevance")}
 
     windows = {}
     for policy, entries in retained.items():
@@ -317,12 +347,16 @@ def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWi
     return windows
 
 
-def measure_history(session: CustomerSession, limit: int, windows: dict[str, HistoryWindow]) -> list[dict]:
+def measure_history(session: CustomerSession, limit: int, windows: dict[str, HistoryWindow], on_llm_call=None) -> list[dict]:
     """Measure each detached window and produce records for display and JSONL logging."""
+    def safe_entries(entries):
+        return [{**{key: value for key, value in row.items() if key != "slots"},
+                 "slot_keys": sorted(row.get("slots", {}))} for row in entries]
+
     records = []
     for policy, window in windows.items():
         try:
-            tokens = window.input_tokens(session.settings)
+            tokens = window.input_tokens(session.settings, on_llm_call)
             error = None
         except ModelError as failure:
             tokens = None
@@ -334,8 +368,8 @@ def measure_history(session: CustomerSession, limit: int, windows: dict[str, His
             "window_size": limit,
             "model": session.settings.model,
             "first_service": window.first_service,
-            "retained": window.entries,
-            "omitted": window.omitted,
+            "retained": safe_entries(window.entries),
+            "omitted": safe_entries(window.omitted),
             "history_input_tokens": tokens,
             "token_count_error": error,
         })

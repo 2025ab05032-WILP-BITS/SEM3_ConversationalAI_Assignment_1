@@ -45,7 +45,9 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
     chat.add_argument("--offline", action="store_true",
                       help="Use direct commands and bill-review chat without starting Ollama.")
-    chat.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")
+    chat.add_argument("--prompt", choices=("v1", "v2", "v3", "v4"), default="v4")
+    chat.add_argument("--context-tokens", type=int, default=ModelSettings.context_tokens)
+    chat.add_argument("--reply-tokens", type=int, default=ModelSettings.reply_tokens)
     chat.add_argument("--few-shot", action="store_true")
     chat.add_argument("--temperature", type=float, default=0.0)
     chat.add_argument("--seed", type=int, default=34)
@@ -74,6 +76,7 @@ def _settings(args: argparse.Namespace) -> ModelSettings:
     return ModelSettings(
         model=model, base_url=args.ollama_url, prompt=args.prompt,
         few_shot=args.few_shot, temperature=args.temperature, seed=args.seed,
+        context_tokens=args.context_tokens, reply_tokens=args.reply_tokens,
     )
 
 

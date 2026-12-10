@@ -70,14 +70,24 @@ class ModelSettings:
     seed: int = 34
     context_tokens: int = 8192
     reply_tokens: int = 512
+    trim_policy: str = "priority"
+
+    def __post_init__(self):
+        if self.context_tokens < 256 or not 0 < self.reply_tokens < self.context_tokens - 64:
+            raise ValueError("Use at least 256 context tokens and leave room for the prompt and chat framing.")
+        if self.trim_policy not in {"priority", "oldest", "blind"}:
+            raise ValueError("Unknown context trimming policy.")
 
 
-def trim_prompt_parts(parts: dict[str, list], token_counter, budget: int, *, baseline: bool = False):
+def trim_prompt_parts(parts: dict, token_counter, budget: int, *, baseline: bool = False,
+                      policy: str = "priority", recent_tools: int = 2):
     """Fit optional history/tool context while protecting rules, preferences and the current turn."""
     kept = {name: list(values) if isinstance(values, list) else values for name, values in parts.items()}
-    dropped = {"history": [], "tool_outputs": []}
+    dropped = {"history": [], "tool_outputs": [], "long_term": []}
+    if budget <= 0:
+        raise ModelError("PROMPT_CORE_EXCEEDS_BUDGET", "No context budget is available.")
 
-    if baseline:
+    if baseline or policy == "blind":
         original = json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
         candidate = original
         while token_counter(candidate) > budget and candidate:
@@ -89,11 +99,16 @@ def trim_prompt_parts(parts: dict[str, list], token_counter, budget: int, *, bas
         return json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
 
     while token_counter(serialized()) > budget:
-        candidates = [name for name in ("history", "tool_outputs") if kept.get(name)]
-        if not candidates:
+        if policy == "priority" and len(kept.get("tool_outputs", [])) > recent_tools:
+            name = "tool_outputs"
+        else:
+            order = ("history", "long_term", "tool_outputs") if policy == "priority" else (
+                "history", "tool_outputs", "long_term",
+            )
+            name = next((key for key in order if kept.get(key)), None)
+        if name is None:
             raise ModelError("PROMPT_CORE_EXCEEDS_BUDGET", "Protected prompt content exceeds the context budget.")
-        name = "history" if "history" in candidates else candidates[0]
-        dropped[name].append(kept[name].pop(0))
+        dropped[name].append(kept[name].pop(-1 if name == "long_term" else 0))
     return kept, dropped
 
 
@@ -173,7 +188,7 @@ def measure_prompt_tokens(settings: ModelSettings, prompt: str, *, timeout: floa
         "prompt": prompt,
         "raw": True,
         "stream": False,
-        "options": {"num_predict": 1, "temperature": 0},
+        "options": {"num_predict": 1, "temperature": 0, "num_ctx": settings.context_tokens},
     }, purpose="token_count", prompt_hash=prompt_hash, parent_call_id=parent_call_id, on_llm_call=on_llm_call)
     return result["prompt_eval_count"]
 
@@ -198,7 +213,9 @@ class OllamaInterpreter:
         self._audit_context = ContextVar("ollama_audit_context", default=(None, None))
         self.system = (PROMPTS / f"system_{settings.prompt}.txt").read_text(encoding="utf-8").strip()
         if settings.few_shot:
-            examples_file = "few_shot_examples.json" if settings.prompt == "v3" else "few_shot_examples_v1v2.json"
+            examples_file = {
+                "v4": "few_shot_examples_v4.json", "v3": "few_shot_examples.json",
+            }.get(settings.prompt, "few_shot_examples_v1v2.json")
             examples = (PROMPTS / examples_file).read_text(encoding="utf-8")
             self.system += "\n\nExamples of inputs and corresponding plans:\n" + examples
         self.prompt_hash = sha256(self.system.encode("utf-8")).hexdigest()
@@ -297,7 +314,7 @@ class OllamaInterpreter:
 
     def complete_with_context(self, text: str, *, repair_code: str | None, timeout: float,
                               context: dict) -> ModelResult:
-        """Assemble and measure every prompt part, trimming optional context oldest-first."""
+        """Assemble and measure protected and optional prompt parts."""
         audit = self._request_audit()
         if audit["on_llm_call"] is None:
             audit = {}
@@ -319,6 +336,7 @@ class OllamaInterpreter:
         parts = {
             "history": context.get("history", []),
             "saved_preferences": context.get("saved_preferences", {}),
+            "long_term": context.get("long_term", []),
             "tool_outputs": context.get("tool_outputs", []),
             "current_turn": text,
             "repair": repair_code,
@@ -329,7 +347,7 @@ class OllamaInterpreter:
         # Component counts include the serialized keys; reserve additional framing for the JSON wrapper.
         framing_reserve = 64  # Allow for provider chat-role and JSON framing tokens.
         prompt_budget = self.settings.context_tokens - self.settings.reply_tokens - system_tokens - framing_reserve
-        kept, dropped = trim_prompt_parts(parts, measure, prompt_budget)
+        kept, dropped = trim_prompt_parts(parts, measure, prompt_budget, policy=self.settings.trim_policy)
         final_counts = {
             name: measure(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
             for name, value in kept.items()
@@ -349,7 +367,9 @@ class OllamaInterpreter:
             result,
             prompt_parts={**final_counts, "system_rules": system_tokens,
                           **{f"{name}_before_trim": count for name, count in counts.items()}},
-            trimmed_parts={
+            trimmed_parts={"blind_truncated_chars": dropped["blind_truncated_chars"]}
+            if "blind_truncated_chars" in dropped else {
+                "long_term_count": len(dropped["long_term"]),
                 "history_count": len(dropped["history"]),
                 "history_turns": [item.get("turn_index") for item in dropped["history"]
                                   if isinstance(item, dict)],

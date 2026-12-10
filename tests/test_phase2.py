@@ -108,7 +108,8 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(reply.outcomes, ("OUTAGE_ACTIVE",))
         self.assertIn("NORTH", reply.text)
 
-        self.assertEqual(agent.turn("forget preferred area").outcomes, ("MEMORY_DELETED",))
+        self.assertEqual(agent.turn("forget preferred area").outcomes, ("MEMORY_CONSENT_REQUIRED",))
+        self.assertEqual(agent.turn("yes").outcomes, ("MEMORY_DELETED",))
         self.assertEqual(agent.turn("Any power outage?").outcomes, ("AREA_REQUIRED",))
         self.assertEqual(len(self.events("tool_start")), 1)
         reply = agent.turn("EAST")

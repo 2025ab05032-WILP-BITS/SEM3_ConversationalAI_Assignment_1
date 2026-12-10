@@ -1,11 +1,12 @@
 """Validate read-only plans produced by the model against the current turn."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import json
 import re
 
 from .contracts import normalize_code, parse_date, parse_period
+from .memory import PREFERENCE_KEYS
 
 
 BILL_WORDS = re.compile(r"\b(?:bills?|balances?|amounts?\s+(?:owed|due)|owe|arrears|invoices?)\b", re.I)
@@ -26,11 +27,18 @@ ACTIVE_CLAUSE = re.compile(
 READING_WORDS = re.compile(r"\b(?:submit|save|record|meter\s+reading|reading)\b", re.I)
 READING_VALUE = re.compile(r"(?<!\d)([0-9]{1,6})(?!\d)")
 
+AREA_FOLLOWUP = re.compile(r"\b(?:that|same|previous) (?:outage )?area\b", re.I)
+MEMORY_FORGET = re.compile(r"\b(?:forget|delete|remove|do not remember|don['’]t remember)\b", re.I)
+MEMORY_SAVE = re.compile(r"\b(?:remember|save|set|prefer)\b", re.I)
+MEMORY_ALL = re.compile(r"\b(?:all(?: my)? preferences|everything)\b", re.I)
+STYLE_WORDS = {"BRIEF": r"\b(?:brief|short|concise)\b", "DETAILED": r"\b(?:detailed|thorough|long)\b"}
+
 
 class IntentKind(str, Enum):
     BILL = "bill_lookup"
     OUTAGE = "outage_lookup"
     READING = "reading_submit"
+    MEMORY = "memory"
     UNSUPPORTED = "unsupported"
 
 
@@ -55,6 +63,10 @@ class Intent:
     reading_date: str | None = None
     meter_id: str | None = None
     when: Dependency | None = None
+    memory_action: str | None = None
+    memory_key: str | None = None
+    memory_value: str | None = None
+    grounding: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
 
 class PlanError(ValueError):
@@ -74,16 +86,68 @@ def _unique_object(pairs):
     return result
 
 
-def _grounded_arg(key: str, value: object, text: str) -> str:
+def _normalized_arg(key: str, value: object) -> str:
     if not isinstance(value, str) or len(value) > 40:
         raise PlanError("INVALID_ARGUMENT")
     try:
         normalized = parse_period(value) if key == "period" else normalize_code(value)
     except ValueError as error:
         raise PlanError("INVALID_ARGUMENT") from error
-    if not re.search(rf"(?<![\w-]){re.escape(normalized)}(?![\w-])", text, re.I):
-        raise PlanError("UNGROUNDED_ARGUMENT")
     return normalized
+
+
+def _text_has(value, text):
+    return re.search(rf"(?<![\w-]){re.escape(value)}(?![\w-])", text, re.I) is not None
+
+
+def _grounded_arg(key, value, text, known_areas, memory_sources):
+    normalized = _normalized_arg(key, value)
+    if _text_has(normalized, text):
+        return normalized, "text"
+    source = memory_sources.get(key, {}).get(normalized)
+    if source not in ({"history", "preference"} if key == "area" else {"history"}):
+        raise PlanError("UNGROUNDED_ARGUMENT")
+    if key == "area" and (normalized not in known_areas or any(_text_has(area, text) for area in known_areas)):
+        raise PlanError("UNGROUNDED_ARGUMENT")
+    return normalized, source
+
+
+def _memory_intent(args, text, known_areas):
+    if not isinstance(args, dict) or set(args) - {"action", "key", "value"}:
+        raise PlanError("INVALID_ARGUMENT")
+    action, key, value = args.get("action"), args.get("key"), args.get("value")
+    if key is not None and (not isinstance(key, str) or key not in PREFERENCE_KEYS):
+        raise PlanError("INVALID_ARGUMENT")
+    if value is not None and action != "save":
+        raise PlanError("INVALID_ARGUMENT")
+    if action == "save":
+        if not MEMORY_SAVE.search(text) or key is None or not isinstance(value, str):
+            raise PlanError("UNGROUNDED_INTENT")
+        value = _normalized_arg("value", value)
+        if key == "preferred_area":
+            if value not in known_areas or not _text_has(value, text):
+                raise PlanError("UNGROUNDED_ARGUMENT")
+        elif value not in STYLE_WORDS or not re.search(STYLE_WORDS[value], text, re.I):
+            raise PlanError("UNGROUNDED_ARGUMENT")
+    elif action == "forget":
+        if not MEMORY_FORGET.search(text):
+            raise PlanError("UNGROUNDED_INTENT")
+        if key is None and not MEMORY_ALL.search(text):
+            raise PlanError("UNGROUNDED_ARGUMENT")
+        if key == "preferred_area" and not re.search(r"\b(?:area|outage)\b", text, re.I):
+            raise PlanError("UNGROUNDED_ARGUMENT")
+        if key == "reply_style" and not re.search(r"\b(?:style|reply|replies|answers)\b", text, re.I):
+            raise PlanError("UNGROUNDED_ARGUMENT")
+    elif action == "recall":
+        if key is not None or not re.search(r"\b(?:remember|know|preferences|saved)\b", text, re.I):
+            raise PlanError("UNGROUNDED_INTENT")
+    elif action == "last_service":
+        if key is not None or not (re.search(r"\b(?:last|previous|recent|latest)\b", text, re.I)
+                                   and re.search(r"\b(?:service|request)\b", text, re.I)):
+            raise PlanError("UNGROUNDED_INTENT")
+    else:
+        raise PlanError("INVALID_ARGUMENT")
+    return Intent(IntentKind.MEMORY, memory_action=action, memory_key=key, memory_value=value)
 
 
 def _dependency(item: dict, earlier: list[Intent], kind: IntentKind) -> Dependency | None:
@@ -110,7 +174,7 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
     outages = [entry for entry in plan if entry.kind is IntentKind.OUTAGE]
     readings = [entry for entry in plan if entry.kind is IntentKind.READING]
     bill_words = BILL_WORDS.search(text)
-    outage_words = OUTAGE_WORDS.search(text)
+    outage_words = OUTAGE_WORDS.search(text) or AREA_FOLLOWUP.search(text)
     if bills and not (bill_words or BILL_ID.search(text)):
         raise PlanError("UNGROUNDED_INTENT")
     if outages and not outage_words:
@@ -142,7 +206,8 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
             raise PlanError("CONDITION_MISMATCH")
 
 
-def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3) -> tuple[Intent, ...]:
+def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3,
+               memory_sources: dict | None = None) -> tuple[Intent, ...]:
     if len(raw) > 16000:
         raise PlanError("OUTPUT_TOO_LONG")
     try:
@@ -167,6 +232,11 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents:
         except ValueError as error:
             raise PlanError("UNKNOWN_INTENT") from error
         args = item["args"]
+        if kind is IntentKind.MEMORY:
+            if "when" in item or len(entries) != 1:
+                raise PlanError("INVALID_SHAPE")
+            plan.append(_memory_intent(args, text, known_areas))
+            continue
         allowed = {
             IntentKind.BILL: {"bill_id", "period"},
             IntentKind.OUTAGE: {"area"},
@@ -177,6 +247,7 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents:
             raise PlanError("INVALID_ARGUMENT")
 
         grounded: dict[str, object] = {}
+        grounding = []
         if kind is IntentKind.READING:
             for key, arg in args.items():
                 if key == "reading_kwh":
@@ -195,10 +266,12 @@ def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents:
                     if arg not in text:
                         raise PlanError("UNGROUNDED_ARGUMENT")
                 else:
-                    grounded[key] = _grounded_arg(key, arg, text)
+                    grounded[key], _ = _grounded_arg(key, arg, text, known_areas, {})
         else:
-            grounded = {key: _grounded_arg(key, arg, text) for key, arg in args.items()}
-        plan.append(Intent(kind, when=_dependency(item, plan, kind), **grounded))
+            for key, arg in args.items():
+                grounded[key], source = _grounded_arg(key, arg, text, known_areas, memory_sources or {})
+                grounding.append((key, source))
+        plan.append(Intent(kind, when=_dependency(item, plan, kind), grounding=tuple(grounding), **grounded))
 
     _validate_plan(plan, text)
     return tuple(plan)

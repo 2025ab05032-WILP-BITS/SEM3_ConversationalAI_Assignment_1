@@ -15,9 +15,12 @@ from .bill_review import (
     AFFIRMATIVE, BILL_ID, EDIT, NEGATIVE, SIMPLE_BILL, BillReviewFlow, billing_period, review_choice,
 )
 from .contracts import Bill, Outcome, Outage, ToolResult, normalize_code, parse_date
-from .intents import Condition, Intent, IntentKind, PlanError, parse_plan
-from .llm import Interpreter, ModelError, ModelResult, OllamaInterpreter
-from .memory import MemoryStore, recall_first_service
+from .intents import (
+    AREA_FOLLOWUP, BILL_WORDS, MEMORY_FORGET, MEMORY_SAVE, OUTAGE_WORDS, READING_WORDS,
+    Condition, Intent, IntentKind, PlanError, parse_plan,
+)
+from .llm import Interpreter, ModelError, ModelResult, ModelSettings, OllamaInterpreter
+from .memory import MemoryStore, recall_first_service, retained_slot_sources
 from .react import (
     DECISIONS, DEVIATIONS, MAX_REPLAN_CALLS, MAX_TOOL_ACTIONS, QUESTIONS, REASONS, intent_payload, validate_adaptation,
 )
@@ -110,7 +113,8 @@ class Agent:
         self.reliability = ReliabilityController(connection, failures)
         self.memory = MemoryStore(connection, self.customer_id, session_id or uuid4().hex)
         self.memory.pending_preference = pending_preference
-        self.tool_outputs = list(tool_outputs or [])
+        self.tool_outputs = [{key: item[key] for key in ("index", "tool", "outcome") if key in item}
+                             for item in (tool_outputs or []) if "outcome" in item]
         self.reviews = reviews if reviews is not None else BillReviewFlow()
         self.direct_bills = direct_bills
         self._tool_actions = 0
@@ -138,6 +142,7 @@ class Agent:
         self._replan_calls = 0
         self._failed_actions.clear()
         self._tool_observation = None
+        self._turn_slots = {"intent_kinds": []}
         start = monotonic()
         self._emit("turn_start")
         control = text.strip().casefold().rstrip(".!")
@@ -161,8 +166,37 @@ class Agent:
             "READING_RECEIPT_FOUND": "meter_reading",
         }
         summary = next((services[code] for code in reversed(reply.outcomes) if code in services), "conversation")
-        self.memory.record_turn(self.turn_index, self.session_date, summary, reply.outcomes)
+        self._turn_slots["outcome_codes"] = list(reply.outcomes)
+        self.memory.record_turn(self.turn_index, self.session_date, summary, reply.outcomes, slots=self._turn_slots)
+        snapshot = self.state_snapshot()
+        snapshot.pop("turn_index")
+        self._emit("state_snapshot", **snapshot)
         return reply
+
+    def state_snapshot(self) -> dict:
+        pending = self.pending
+        operation = None
+        if self.pending_reading_operation is not None:
+            operation = self.connection.execute(
+                "SELECT state FROM reading_operations WHERE customer_id = ? AND operation_id = ?",
+                (self.customer_id, self.pending_reading_operation),
+            ).fetchone()
+        preference = self.memory.pending_preference
+        circuits = self.connection.execute("SELECT tool_name, state FROM tool_circuits ORDER BY tool_name")
+        return {
+            "pending_intents": [intent.kind.value for intent in pending.intents] if pending else [],
+            "next_index": pending.next_index if pending else None,
+            "observations": pending.observations.copy() if pending else {},
+            "pending_reading": operation is not None,
+            "reading_state": operation["state"] if operation else None,
+            "awaiting_reading_value": self.awaiting_reading_value,
+            "pending_preference": preference is not None,
+            "preference_key": preference["key"] if preference else None,
+            "turn_index": self.turn_index,
+            "session_date": self.session_date.isoformat(),
+            "tool_actions": self._tool_actions, "replan_calls": self._replan_calls,
+            "circuits": dict(circuits.fetchall()),
+        }
 
     def _ask_area(self) -> str:
         return "Which service area should I check?"
@@ -208,6 +242,9 @@ class Agent:
                 self._cancel_reading()
                 self.pending_reading_operation = None
             self.pending = None
+            if self._has_pending_preference():
+                self.memory.decline_pending()
+                return Reply("I left your saved preferences as they were.", ("MEMORY_DECLINED",))
             return Reply("Cleared any pending lookup or reading.", ("LOOKUP_CANCELED",))
 
         if self.pending_reading_operation is not None:
@@ -219,6 +256,7 @@ class Agent:
             ).fetchone()
             may_continue = pending is not None and pending["state"] in {"APPROVED", "COMMITTED"}
             if normalized == "yes" or (normalized == "continue" and may_continue):
+                self._turn_slots["intent_kinds"] = [IntentKind.READING.value]
                 continuation = self.pending
                 step_index = continuation.next_index if continuation is not None else 0
                 self._react_trace("act", step_index, tool="submit_reading")
@@ -299,8 +337,7 @@ class Agent:
 
         if preference_recall:
             self.reviews.last_submission = None
-            return Reply(self.memory.summary() + " Operational service history is kept separately; ask for your last service request to recall it.",
-                         ("MEMORY_RECALL",))
+            return self._memory_reply("recall", text=text)
 
         if review_turn:
             if route == "other" and not explicit_review:
@@ -328,7 +365,7 @@ class Agent:
                 index = previous.next_index
                 previous.intents = (
                     previous.intents[:index]
-                    + (replace(previous.intents[index], area=candidate),)
+                    + (replace(previous.intents[index], area=candidate, grounding=(("area", "text"),)),)
                     + previous.intents[index + 1:]
                 )
                 self.pending = None
@@ -337,43 +374,39 @@ class Agent:
             if candidate not in {"BILL", "BILLS", "OUTAGE", "OUTAGES", "HELP", "INVOICE", "BALANCE"}:
                 return Reply(self._ask_area(), ("AREA_REQUIRED",))
 
-        if text.strip().casefold() == "yes" and self._has_pending_preference():
-            value = self.memory.approve_pending()
-            if value is not None:
-                return Reply(f"Saved your approved preference: {value}.", ("MEMORY_SAVED",))
-        if text.strip().casefold() == "no" and self._has_pending_preference():
-            self.memory.decline_pending()
-            return Reply("I did not save that preference.", ("MEMORY_DECLINED",))
+        if self._has_pending_preference():
+            proposal = self.memory.pending_preference
+            if lowered == "yes":
+                if proposal.get("operation") == "forget":
+                    key = proposal["key"]
+                    count = self.memory.forget_all() if key is None else self.memory.forget_preference(key)
+                    self.memory.decline_pending()
+                    self._clear_preference_context(count)
+                    return Reply("Deleted the requested saved preferences. Operational service history is retained.",
+                                 ("MEMORY_DELETED",))
+                value = self.memory.approve_pending()
+                if value is not None:
+                    if self.memory.last_preference_changed:
+                        self._clear_preference_context(self.memory.last_scrub_count)
+                        self._emit("decision", code="MEMORY_REPLACED")
+                    return Reply(f"Saved your approved preference: {value}.", ("MEMORY_SAVED",))
+            if lowered == "no":
+                self.memory.decline_pending()
+                return Reply("I left your saved preferences as they were.", ("MEMORY_DECLINED",))
 
         if "what was my last service" in lowered:
-            if "this session" in lowered:
-                last = next((row["summary_code"] for row in reversed(self.memory.short_history())
-                             if row["summary_code"] != "conversation"), None)
-            else:
-                last = self.memory.last_customer_service()
-            if last is None:
-                return Reply("I do not have an earlier service request in my history.", ("MEMORY_UNKNOWN",))
-            return Reply(f"Your last service request was {last.replace('_', ' ')}.", ("MEMORY_RECALL",))
+            return self._memory_reply("last_service", text=text)
         if "what was the first service" in lowered:
             first = recall_first_service(self.memory.short_history())
             if first is None:
                 return Reply("I cannot tell which service was first from the turns I retained.", ("MEMORY_UNKNOWN",))
             return Reply(f"Your first service request this session was {first.replace('_', ' ')}.", ("MEMORY_RECALL",))
         if lowered in {"forget all preferences", "delete all preferences", "forget everything"}:
-            self.memory.forget_all()
-            self.tool_outputs.clear()
-            return Reply("Deleted your saved personal preferences. Operational service history is retained separately.",
-                         ("MEMORY_DELETED",))
+            return self._memory_reply("forget", text=text)
         if lowered in {"forget preferred area", "delete preferred area", "forget my preferred area"}:
-            self.memory.forget_preference("preferred_area")
-            self.tool_outputs.clear()
-            return Reply("Deleted your saved personal preference for an outage area. Operational service history is retained separately.",
-                         ("MEMORY_DELETED",))
+            return self._memory_reply("forget", "preferred_area", text=text)
         if lowered == "forget reply style":
-            self.memory.forget_preference("reply_style")
-            self.tool_outputs.clear()
-            return Reply("Deleted your saved personal reply style preference. Operational service history is retained separately.",
-                         ("MEMORY_DELETED",))
+            return self._memory_reply("forget", "reply_style", text=text)
 
         receipt_request = re.fullmatch(r"(?:find|check|show) (?:reading )?receipt\s+(\S+)", lowered)
         if receipt_request:
@@ -392,24 +425,24 @@ class Agent:
                 message = "No matching receipt was found for this account."
             return Reply(message, (code,), (ReplyStep(code, message, receipt),))
 
-        if AREA_PREFERENCE.search(lowered):
+        if (MEMORY_SAVE.search(lowered) and not MEMORY_FORGET.search(lowered)
+                and AREA_PREFERENCE.search(lowered) and "area" in lowered):
             areas = self.areas.intersection(re.findall(r"\b[A-Z0-9_]+\b", text.upper()))
             if len(areas) == 1:
                 area, = areas
-                self.memory.propose_preference("preferred_area", area, self.session_date)
-                return Reply(f"May I remember {area} as your preferred outage area? Reply exactly yes or no.",
-                             ("MEMORY_CONSENT_REQUIRED",))
+                return self._memory_reply("save", "preferred_area", area, text=text)
 
         style_match = re.search(r"(?:save|remember|set|prefer).*(brief|detailed).*(?:reply|style)", lowered)
-        if style_match:
+        if style_match and not MEMORY_FORGET.search(lowered):
             style = style_match.group(1).upper()
-            self.memory.propose_preference("reply_style", style, self.session_date)
-            return Reply(f"May I remember your preferred reply style as {style.lower()}? Reply exactly yes or no.",
-                         ("MEMORY_CONSENT_REQUIRED",))
+            return self._memory_reply("save", "reply_style", style, text=text)
 
         try:
             if plan is not None and not force_model:
                 intents = plan
+                if any(intent.kind is IntentKind.MEMORY for intent in plan):
+                    intents = parse_plan(json.dumps({"intents": [intent_payload(intent) for intent in plan]}),
+                                         text, self.areas)
                 self._emit("decision", code="GUIDED_REQUEST", intents=[intent.kind.value for intent in intents])
             else:
                 intents = self._interpret(text, deadline, force_model=force_model, expected_plan=plan)
@@ -427,10 +460,65 @@ class Agent:
                 ("CLARIFICATION_REQUIRED",),
             )
 
+        if len(intents) == 1 and intents[0].kind is IntentKind.MEMORY:
+            intent = intents[0]
+            return self._memory_reply(intent.memory_action, intent.memory_key, intent.memory_value, text=text)
+
         if previous is not None:
             self._emit("decision", code="REPLACED_PENDING_LOOKUP")
         self.pending = None
         return self._execute(PendingPlan(intents, self._foreign_account(text)), deadline, text)
+
+    def _clear_preference_context(self, scrub_count: int) -> None:
+        self.tool_outputs.clear()
+        self.pending = None
+        self.awaiting_reading_value = False
+        self._emit("decision", code="MEMORY_SCRUBBED", count=scrub_count)
+
+    def _memory_reply(self, action, key=None, value=None, *, text):
+        if self._foreign_account(text):
+            return Reply("I can only use preferences and history for this account.", ("MEMORY_SCOPE_REFUSED",))
+        self._turn_slots["intent_kinds"] = [IntentKind.MEMORY.value]
+        if action == "recall":
+            return Reply(f"{self.memory.summary()} {self.memory.operational_summary()}", ("MEMORY_RECALL",))
+        if action == "last_service":
+            if "this session" in text.casefold():
+                last = next((row["summary_code"] for row in reversed(self.memory.short_history())
+                             if row["summary_code"] != "conversation"), None)
+            else:
+                last = self.memory.last_customer_service()
+            if last is None:
+                return Reply("I do not have an earlier service request in my history.", ("MEMORY_UNKNOWN",))
+            return Reply(f"Your last service request was {last.replace('_', ' ')}.", ("MEMORY_RECALL",))
+        if self._has_pending_preference():
+            return Reply("Please confirm or discard your pending preference request first.", ("MEMORY_CONSENT_REQUIRED",))
+        if action == "forget":
+            self.memory.pending_preference = {"operation": "forget", "key": key}
+            return Reply("Delete the requested saved preferences? Reply exactly yes or no.",
+                         ("MEMORY_CONSENT_REQUIRED",))
+        if action == "save":
+            self.memory.propose_preference(key, value, self.session_date)
+            label = {"preferred_area": "outage area", "reply_style": "reply style"}[key]
+            return Reply(f"May I remember {value} as your preferred {label}? Reply exactly yes or no.",
+                         ("MEMORY_CONSENT_REQUIRED",))
+        return Reply("I can save, recall or forget approved preferences.", ("CLARIFICATION_REQUIRED",))
+
+    def _memory_context(self, text):
+        kinds = [kind.value for kind, pattern in ((IntentKind.BILL, BILL_WORDS), (IntentKind.OUTAGE, OUTAGE_WORDS),
+                                                   (IntentKind.READING, READING_WORDS)) if pattern.search(text)]
+        if AREA_FOLLOWUP.search(text) and IntentKind.OUTAGE.value not in kinds:
+            kinds.append(IntentKind.OUTAGE.value)
+        history = self.memory.short_history(current_intents=kinds)
+        settings = getattr(self.interpreter, "settings", None)
+        context_tokens = settings.context_tokens if isinstance(settings, ModelSettings) else 8192
+        memories = self.memory.retrieve(kinds, self.session_date, k=6, token_budget=min(512, context_tokens // 8))
+        preferences = {row["key"]: row["value"] for row in memories if row["kind"] == "preference"}
+        return {
+            "history": history,
+            "saved_preferences": preferences,
+            "long_term": [row for row in memories if row["kind"] != "preference"],
+            "tool_outputs": self.tool_outputs[-8:],
+        }
 
     def _foreign_account(self, text: str) -> bool:
         account_codes = {match.group().upper() for match in ACCOUNT_CODE.finditer(text)}
@@ -514,6 +602,8 @@ class Agent:
             outage_fallback = (Intent(IntentKind.OUTAGE),)
             expected_plan = outage_fallback
 
+        context = self._memory_context(text)
+        grounds = retained_slot_sources(context["history"], self.areas, self.memory.get_preference("preferred_area"))
         repair_code = None
         attempts = (1,) if outage_fallback is not None or self.mode == "baseline" else (1, 2)
         for attempt in attempts:
@@ -527,18 +617,8 @@ class Agent:
                 with self._audit_model_calls(call_id):
                     contextual = getattr(type(self.interpreter), "complete_with_context", None)
                     if contextual is not None and self.mode != "baseline":
-                        preferences = dict(self.connection.execute(
-                            "SELECT key, value FROM customer_preferences WHERE customer_id = ? AND consented = 1",
-                            (self.customer_id,),
-                        ).fetchall())
-                        result = contextual(self.interpreter,
-                            text, repair_code=repair_code, timeout=remaining,
-                            context={
-                                "history": self.memory.short_history(),
-                                "saved_preferences": preferences,
-                                "tool_outputs": self.tool_outputs[-8:],
-                            },
-                        )
+                        result = contextual(self.interpreter, text, repair_code=repair_code, timeout=remaining,
+                                            context=context)
                     else:
                         result = self.interpreter.complete(text, repair_code=repair_code, timeout=remaining)
             except ModelError as error:
@@ -549,7 +629,7 @@ class Agent:
             try:
                 if result.truncated:
                     raise PlanError("OUTPUT_TRUNCATED")
-                intents = parse_plan(result.content, text, self.areas)
+                intents = parse_plan(result.content, text, self.areas, memory_sources=grounds)
                 if expected_plan is not None and intents != expected_plan:
                     raise PlanError("REQUEST_PLAN_MISMATCH")
                 status = "VALID"
@@ -558,7 +638,8 @@ class Agent:
                 repair_code = error.code
             self._record_model_end(call_id, status, start, result)
             if status == "VALID":
-                self._emit("decision", code="PLAN_ACCEPTED", intents=[intent.kind.value for intent in intents])
+                self._emit("decision", code="PLAN_ACCEPTED", intents=[intent.kind.value for intent in intents],
+                           grounding=[dict(intent.grounding) for intent in intents])
                 return intents
         if outage_fallback is not None:
             self._emit("decision", code="SIMPLE_OUTAGE_FALLBACK")
@@ -620,6 +701,8 @@ class Agent:
         while plan.next_index < len(plan.intents):
             index = plan.next_index
             intent = plan.intents[index]
+            if intent.kind.value not in self._turn_slots["intent_kinds"]:
+                self._turn_slots["intent_kinds"].append(intent.kind.value)
             if monotonic() >= deadline:
                 steps.append(ReplyStep("TURN_TIMEOUT", "I ran out of time before completing the remaining lookups."))
                 break
@@ -706,7 +789,8 @@ class Agent:
         if intent.kind is IntentKind.OUTAGE and intent.area is None:
             preferred = self.memory.get_preference("preferred_area")
             if preferred in self.areas:
-                intent = replace(intent, area=preferred)
+                intent = replace(intent, area=preferred, grounding=(("area", "preference"),))
+                self._emit("decision", code="AREA_DEFAULTED", grounding={"area": "preference"})
             else:
                 return True, ReplyStep("AREA_REQUIRED", self._ask_area())
         step = self._call_tool(intent, plan.next_index)
@@ -862,11 +946,7 @@ class Agent:
                    attempts=attempts, repeated_action=repeated_action,
                    latency_ms=round((monotonic() - start) * 1000, 3), model_tokens=0)
         if result is not None:
-            try:
-                output = display(result)
-            except KeyError:
-                output = result.code.value
-            self.tool_outputs.append({"index": len(self.tool_outputs), "tool": tool, "result": output})
+            self.tool_outputs.append({"index": len(self.tool_outputs), "tool": tool, "outcome": result.code.value})
         return result, code
 
     def _call_tool(self, intent: Intent, index: int) -> ReplyStep:
@@ -887,7 +967,12 @@ class Agent:
 
         result, code = self._run_tool(tool, args, index, operation, failure_code="TOOL_UNAVAILABLE")
         if result is not None:
-            return ReplyStep(code, display(result), result.data)
+            if isinstance(result.data, Bill):
+                self._turn_slots.update(bill_id=result.data.bill_id, period=result.data.period)
+            if code in {"OUTAGE_ACTIVE", "OUTAGE_CLEAR"}:
+                self._turn_slots["area"] = intent.area.upper()
+            return ReplyStep(code, display(result, style=self.memory.get_preference("reply_style"),
+                                           session_date=self.session_date, area=intent.area), result.data)
         message = {
             "CIRCUIT_OPEN": "The lookup service is temporarily unavailable.",
             "REPEATED_ACTION_BLOCKED": "I skipped the repeated lookup because it already failed in this turn.",

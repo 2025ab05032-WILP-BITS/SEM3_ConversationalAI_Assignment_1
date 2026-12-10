@@ -27,6 +27,7 @@ def show() -> None:
     st.title("ServiceMate")
     try:
         account_view = conversation.service.account_view()
+        conversation.synchronize_transcript()
     except (DatabaseError, OSError, sqlite3.Error):
         st.error("I can’t open this account right now. Please try again.")
         return
