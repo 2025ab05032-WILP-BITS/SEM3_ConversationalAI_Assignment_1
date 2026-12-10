@@ -45,7 +45,7 @@ def add_chat_command(commands) -> None:
     chat.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL)
     chat.add_argument("--offline", action="store_true",
                       help="Use direct commands and bill-review chat without starting Ollama.")
-    chat.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5"), default="v5")
+    chat.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5", "v6"), default="v5")
     chat.add_argument("--context-tokens", type=int, default=ModelSettings.context_tokens)
     chat.add_argument("--reply-tokens", type=int, default=ModelSettings.reply_tokens)
     chat.add_argument("--few-shot", action="store_true")

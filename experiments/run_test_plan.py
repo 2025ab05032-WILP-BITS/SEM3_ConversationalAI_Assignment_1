@@ -268,7 +268,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=SCRIPTED_NOTE)
     parser.add_argument("--interpreter", choices=("scripted", "ollama"), default="scripted")
     parser.add_argument("--model", default=resolve_default_model())
-    parser.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5"), default="v5")
+    parser.add_argument("--prompt", choices=("v1", "v2", "v3", "v4", "v5", "v6"), default="v5")
     parser.add_argument("--ids", nargs="+", default=[], help="Case IDs, separated by commas or spaces.")
     parser.add_argument("--category", action="append", default=[], help="Filter by any of the listed categories.")
     parser.add_argument("--bill-review", choices=("on", "off"), default="on")

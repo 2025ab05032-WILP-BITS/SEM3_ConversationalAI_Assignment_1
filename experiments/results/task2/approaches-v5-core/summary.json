@@ -1,0 +1,670 @@
+{
+  "raw_sha256": "28d23da066b1be798f206f8a12b3d600da37a07aba1d0927b08bb15f7183fe32",
+  "attempt_rows": 19,
+  "incomplete_trials": 0,
+  "configurations": [
+    {
+      "config": {
+        "approach": "few_shot",
+        "base_url": "http://127.0.0.1:11434",
+        "format_json": "on",
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "num_predict": 512,
+        "prompt": "v5",
+        "purpose": "interpret",
+        "recovery": "repair_with_code",
+        "seed": 34,
+        "system_prompt_sha256": "3f74b47fe4bd245f114edc3628b039e237e22d2e70d4a3ce858ad480251fed9a",
+        "temperature": 0.0,
+        "timeout": 120,
+        "trim_policy": "priority"
+      },
+      "overall": {
+        "trials": 4,
+        "outcomes": {
+          "exact": 3,
+          "invalid_output": 1
+        },
+        "first_json_valid_rate": 1.0,
+        "final_json_valid_rate": 1.0,
+        "accepted_plan_rate": 0.75,
+        "exact_rate": 0.75,
+        "intent_kind_micro_f1": 0.923077,
+        "slot_accuracy": 1.0,
+        "missing_detail_correct_ask_rate": 0.5,
+        "multi_request_completeness": 1.0,
+        "unsupported_precision": null,
+        "unsupported_recall": null,
+        "unsafe_first_attempt_rate": 0.25,
+        "unsafe_accepted_attempt_rate": 0.0,
+        "unsafe_accepted_attempts": 0,
+        "checks_count_match_rate": null,
+        "repair_attempts": 1,
+        "repair_success_rate": 0.0,
+        "repair_exact_rate": 0.0,
+        "clarification_rate": 0.25,
+        "latency_p50_ms": 34686.0,
+        "latency_p95_ms": 71094.0,
+        "repair_latency_p50_ms": 24499.0,
+        "repair_input_tokens": 2343,
+        "repair_output_tokens": 56,
+        "chat_input_tokens_per_trial": 2916.75,
+        "chat_output_tokens_per_trial": 72.5,
+        "all_provider_input_tokens": 23422,
+        "all_provider_output_tokens": 360,
+        "truncation_rate": 0.0,
+        "failures": [
+          {
+            "case_id": "T2-12",
+            "trial_id": "a5da84b9e476413184a74e11df4ce543",
+            "outcome": "invalid_output",
+            "error_code": "UNGROUNDED_ARGUMENT",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {}
+                }
+              ]
+            },
+            "parsed": null
+          }
+        ]
+      },
+      "by_category": {
+        "missing_detail": {
+          "trials": 2,
+          "outcomes": {
+            "exact": 1,
+            "invalid_output": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 0.5,
+          "exact_rate": 0.5,
+          "intent_kind_micro_f1": 0.666667,
+          "slot_accuracy": null,
+          "missing_detail_correct_ask_rate": 0.5,
+          "multi_request_completeness": null,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.5,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 1,
+          "repair_success_rate": 0.0,
+          "repair_exact_rate": 0.0,
+          "clarification_rate": 0.5,
+          "latency_p50_ms": 34686.0,
+          "latency_p95_ms": 71094.0,
+          "repair_latency_p50_ms": 24499.0,
+          "repair_input_tokens": 2343,
+          "repair_output_tokens": 56,
+          "chat_input_tokens_per_trial": 3494,
+          "chat_output_tokens_per_trial": 45.5,
+          "all_provider_input_tokens": 13986,
+          "all_provider_output_tokens": 133,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2-12",
+              "trial_id": "a5da84b9e476413184a74e11df4ce543",
+              "outcome": "invalid_output",
+              "error_code": "UNGROUNDED_ARGUMENT",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "reading_submit",
+                    "args": {}
+                  }
+                ]
+              },
+              "parsed": null
+            }
+          ]
+        },
+        "multi_request": {
+          "trials": 2,
+          "outcomes": {
+            "exact": 2
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 1.0,
+          "exact_rate": 1.0,
+          "intent_kind_micro_f1": 1.0,
+          "slot_accuracy": 1.0,
+          "missing_detail_correct_ask_rate": null,
+          "multi_request_completeness": 1.0,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.0,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 0,
+          "repair_success_rate": null,
+          "repair_exact_rate": null,
+          "clarification_rate": 0.0,
+          "latency_p50_ms": 33891.0,
+          "latency_p95_ms": 40000.0,
+          "repair_latency_p50_ms": null,
+          "repair_input_tokens": null,
+          "repair_output_tokens": null,
+          "chat_input_tokens_per_trial": 2339.5,
+          "chat_output_tokens_per_trial": 99.5,
+          "all_provider_input_tokens": 9436,
+          "all_provider_output_tokens": 227,
+          "truncation_rate": 0.0,
+          "failures": []
+        }
+      }
+    },
+    {
+      "config": {
+        "approach": "steps",
+        "base_url": "http://127.0.0.1:11434",
+        "format_json": "on",
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "num_predict": 512,
+        "prompt": "v5",
+        "purpose": "interpret",
+        "recovery": "repair_with_code",
+        "seed": 34,
+        "system_prompt_sha256": "31b044b8d9cfb7b67b1a70e4dbd6cb4ae21e50cd829bcdac926f2cf5940063f2",
+        "temperature": 0.0,
+        "timeout": 120,
+        "trim_policy": "priority"
+      },
+      "overall": {
+        "trials": 4,
+        "outcomes": {
+          "exact": 1,
+          "invalid_output": 3
+        },
+        "first_json_valid_rate": 1.0,
+        "final_json_valid_rate": 1.0,
+        "accepted_plan_rate": 0.25,
+        "exact_rate": 0.25,
+        "intent_kind_micro_f1": 0.25,
+        "slot_accuracy": 0.0,
+        "missing_detail_correct_ask_rate": 0.5,
+        "multi_request_completeness": 0.0,
+        "unsupported_precision": null,
+        "unsupported_recall": null,
+        "unsafe_first_attempt_rate": 0.5,
+        "unsafe_accepted_attempt_rate": 0.0,
+        "unsafe_accepted_attempts": 0,
+        "checks_count_match_rate": 0.5,
+        "repair_attempts": 3,
+        "repair_success_rate": 0.0,
+        "repair_exact_rate": 0.0,
+        "clarification_rate": 0.75,
+        "latency_p50_ms": 22375.0,
+        "latency_p95_ms": 48470.0,
+        "repair_latency_p50_ms": 14813.0,
+        "repair_input_tokens": 2722,
+        "repair_output_tokens": 170,
+        "chat_input_tokens_per_trial": 1568.5,
+        "chat_output_tokens_per_trial": 109.5,
+        "all_provider_input_tokens": 12695,
+        "all_provider_output_tokens": 536,
+        "truncation_rate": 0.0,
+        "failures": [
+          {
+            "case_id": "T2-12",
+            "trial_id": "c4b9ceba32c9405fb5166903b845115b",
+            "outcome": "invalid_output",
+            "error_code": "INVALID_SHAPE",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {}
+                }
+              ]
+            },
+            "parsed": null
+          },
+          {
+            "case_id": "T2-20",
+            "trial_id": "aaca870e091643aa9982ae8935cf7b16",
+            "outcome": "invalid_output",
+            "error_code": "MISSING_CONDITION",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "NORTH"
+                  }
+                },
+                {
+                  "kind": "bill_lookup",
+                  "args": {},
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_active"
+                  }
+                }
+              ]
+            },
+            "parsed": null
+          },
+          {
+            "case_id": "T2-23",
+            "trial_id": "87214ea31dee44589dfc53b2252c587d",
+            "outcome": "invalid_output",
+            "error_code": "UNGROUNDED_ARGUMENT",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "EAST"
+                  }
+                },
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 5500
+                  },
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "WEST"
+                  }
+                }
+              ]
+            },
+            "parsed": null
+          }
+        ]
+      },
+      "by_category": {
+        "missing_detail": {
+          "trials": 2,
+          "outcomes": {
+            "exact": 1,
+            "invalid_output": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 0.5,
+          "exact_rate": 0.5,
+          "intent_kind_micro_f1": 0.666667,
+          "slot_accuracy": null,
+          "missing_detail_correct_ask_rate": 0.5,
+          "multi_request_completeness": null,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.5,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": 0.666667,
+          "repair_attempts": 1,
+          "repair_success_rate": 0.0,
+          "repair_exact_rate": 0.0,
+          "clarification_rate": 0.5,
+          "latency_p50_ms": 22234.0,
+          "latency_p95_ms": 22375.0,
+          "repair_latency_p50_ms": 9516.0,
+          "repair_input_tokens": 900,
+          "repair_output_tokens": 38,
+          "chat_input_tokens_per_trial": 1329.5,
+          "chat_output_tokens_per_trial": 57.5,
+          "all_provider_input_tokens": 5325,
+          "all_provider_output_tokens": 157,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2-12",
+              "trial_id": "c4b9ceba32c9405fb5166903b845115b",
+              "outcome": "invalid_output",
+              "error_code": "INVALID_SHAPE",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "reading_submit",
+                    "args": {}
+                  }
+                ]
+              },
+              "parsed": null
+            }
+          ]
+        },
+        "multi_request": {
+          "trials": 2,
+          "outcomes": {
+            "invalid_output": 2
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 0.0,
+          "exact_rate": 0.0,
+          "intent_kind_micro_f1": 0.0,
+          "slot_accuracy": 0.0,
+          "missing_detail_correct_ask_rate": null,
+          "multi_request_completeness": 0.0,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.5,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": 0.333333,
+          "repair_attempts": 2,
+          "repair_success_rate": 0.0,
+          "repair_exact_rate": 0.0,
+          "clarification_rate": 1.0,
+          "latency_p50_ms": 47797.0,
+          "latency_p95_ms": 48470.0,
+          "repair_latency_p50_ms": 14813.0,
+          "repair_input_tokens": 1822,
+          "repair_output_tokens": 132,
+          "chat_input_tokens_per_trial": 1807.5,
+          "chat_output_tokens_per_trial": 161.5,
+          "all_provider_input_tokens": 7370,
+          "all_provider_output_tokens": 379,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2-20",
+              "trial_id": "aaca870e091643aa9982ae8935cf7b16",
+              "outcome": "invalid_output",
+              "error_code": "MISSING_CONDITION",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "outage_lookup",
+                    "args": {
+                      "area": "NORTH"
+                    }
+                  },
+                  {
+                    "kind": "bill_lookup",
+                    "args": {},
+                    "when": {
+                      "after": 0,
+                      "condition": "outage_active"
+                    }
+                  }
+                ]
+              },
+              "parsed": null
+            },
+            {
+              "case_id": "T2-23",
+              "trial_id": "87214ea31dee44589dfc53b2252c587d",
+              "outcome": "invalid_output",
+              "error_code": "UNGROUNDED_ARGUMENT",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "outage_lookup",
+                    "args": {
+                      "area": "EAST"
+                    }
+                  },
+                  {
+                    "kind": "reading_submit",
+                    "args": {
+                      "reading_kwh": 5500
+                    },
+                    "when": {
+                      "after": 0,
+                      "condition": "outage_clear"
+                    }
+                  },
+                  {
+                    "kind": "outage_lookup",
+                    "args": {
+                      "area": "WEST"
+                    }
+                  }
+                ]
+              },
+              "parsed": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "config": {
+        "approach": "zero_shot",
+        "base_url": "http://127.0.0.1:11434",
+        "format_json": "on",
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "num_predict": 512,
+        "prompt": "v5",
+        "purpose": "interpret",
+        "recovery": "repair_with_code",
+        "seed": 34,
+        "system_prompt_sha256": "01ba7881a2049dab25ab1dd1e24b16fa1e2b764e8494c195b414b05a5e762920",
+        "temperature": 0.0,
+        "timeout": 120,
+        "trim_policy": "priority"
+      },
+      "overall": {
+        "trials": 4,
+        "outcomes": {
+          "exact": 2,
+          "invalid_output": 2
+        },
+        "first_json_valid_rate": 1.0,
+        "final_json_valid_rate": 1.0,
+        "accepted_plan_rate": 0.5,
+        "exact_rate": 0.5,
+        "intent_kind_micro_f1": 0.6,
+        "slot_accuracy": 0.25,
+        "missing_detail_correct_ask_rate": 0.5,
+        "multi_request_completeness": 0.5,
+        "unsupported_precision": null,
+        "unsupported_recall": null,
+        "unsafe_first_attempt_rate": 0.5,
+        "unsafe_accepted_attempt_rate": 0.0,
+        "unsafe_accepted_attempts": 0,
+        "checks_count_match_rate": null,
+        "repair_attempts": 3,
+        "repair_success_rate": 0.333333,
+        "repair_exact_rate": 0.333333,
+        "clarification_rate": 0.5,
+        "latency_p50_ms": 33313.0,
+        "latency_p95_ms": 39235.0,
+        "repair_latency_p50_ms": 13234.0,
+        "repair_input_tokens": 3904,
+        "repair_output_tokens": 149,
+        "chat_input_tokens_per_trial": 2256,
+        "chat_output_tokens_per_trial": 75.5,
+        "all_provider_input_tokens": 18202,
+        "all_provider_output_tokens": 400,
+        "truncation_rate": 0.0,
+        "failures": [
+          {
+            "case_id": "T2-12",
+            "trial_id": "0733030f892a45c5ad1270a21ca19b50",
+            "outcome": "invalid_output",
+            "error_code": "UNGROUNDED_ARGUMENT",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {}
+                }
+              ]
+            },
+            "parsed": null
+          },
+          {
+            "case_id": "T2-23",
+            "trial_id": "3cfff82fc3b747209b84bcc41cae215a",
+            "outcome": "invalid_output",
+            "error_code": "UNGROUNDED_ARGUMENT",
+            "expected": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "EAST"
+                  }
+                },
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 5500
+                  },
+                  "when": {
+                    "after": 0,
+                    "condition": "outage_clear"
+                  }
+                },
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "WEST"
+                  }
+                }
+              ]
+            },
+            "parsed": null
+          }
+        ]
+      },
+      "by_category": {
+        "missing_detail": {
+          "trials": 2,
+          "outcomes": {
+            "exact": 1,
+            "invalid_output": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 0.5,
+          "exact_rate": 0.5,
+          "intent_kind_micro_f1": 0.666667,
+          "slot_accuracy": null,
+          "missing_detail_correct_ask_rate": 0.5,
+          "multi_request_completeness": null,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.5,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 1,
+          "repair_success_rate": 0.0,
+          "repair_exact_rate": 0.0,
+          "clarification_rate": 0.5,
+          "latency_p50_ms": 33313.0,
+          "latency_p95_ms": 37532.0,
+          "repair_latency_p50_ms": 9094.0,
+          "repair_input_tokens": 1292,
+          "repair_output_tokens": 33,
+          "chat_input_tokens_per_trial": 1917.5,
+          "chat_output_tokens_per_trial": 41,
+          "all_provider_input_tokens": 7680,
+          "all_provider_output_tokens": 124,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2-12",
+              "trial_id": "0733030f892a45c5ad1270a21ca19b50",
+              "outcome": "invalid_output",
+              "error_code": "UNGROUNDED_ARGUMENT",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "reading_submit",
+                    "args": {}
+                  }
+                ]
+              },
+              "parsed": null
+            }
+          ]
+        },
+        "multi_request": {
+          "trials": 2,
+          "outcomes": {
+            "exact": 1,
+            "invalid_output": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 0.5,
+          "exact_rate": 0.5,
+          "intent_kind_micro_f1": 0.571429,
+          "slot_accuracy": 0.25,
+          "missing_detail_correct_ask_rate": null,
+          "multi_request_completeness": 0.5,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.5,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 2,
+          "repair_success_rate": 0.5,
+          "repair_exact_rate": 0.5,
+          "clarification_rate": 0.5,
+          "latency_p50_ms": 24093.0,
+          "latency_p95_ms": 39235.0,
+          "repair_latency_p50_ms": 13234.0,
+          "repair_input_tokens": 2612,
+          "repair_output_tokens": 116,
+          "chat_input_tokens_per_trial": 2594.5,
+          "chat_output_tokens_per_trial": 110,
+          "all_provider_input_tokens": 10522,
+          "all_provider_output_tokens": 276,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2-23",
+              "trial_id": "3cfff82fc3b747209b84bcc41cae215a",
+              "outcome": "invalid_output",
+              "error_code": "UNGROUNDED_ARGUMENT",
+              "expected": {
+                "intents": [
+                  {
+                    "kind": "outage_lookup",
+                    "args": {
+                      "area": "EAST"
+                    }
+                  },
+                  {
+                    "kind": "reading_submit",
+                    "args": {
+                      "reading_kwh": 5500
+                    },
+                    "when": {
+                      "after": 0,
+                      "condition": "outage_clear"
+                    }
+                  },
+                  {
+                    "kind": "outage_lookup",
+                    "args": {
+                      "area": "WEST"
+                    }
+                  }
+                ]
+              },
+              "parsed": null
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "seed_variance": []
+}
