@@ -115,6 +115,11 @@ def compare_turn(turn, actual, events):
             observed = [{key: row.get(key) for key in ("tool", "status", "probe", "fault") if key in row}
                         for row in events if row["event"] == kind]
             mismatches.append(f"{field}: expected {turn[field]}, got {observed}.")
+    if turn.get("context_stress"):
+        preserving = [row for row in actual.get("context_stress", []) if row["policy"] in {"priority", "oldest"}]
+        if len(preserving) != 2 or not all(row["protected_retained"] and
+                                          row["estimated_tokens"] <= row["estimated_budget"] for row in preserving):
+            mismatches.append("The bounded stress context lost protected fields or exceeded its estimated budget.")
     if turn.get("compare_reply") == "detailed" and not actual.get("additional_bill_detail"):
         mismatches.append("Saved detailed style did not add bill detail.")
     if actual.get("reading_success_claimed") and not actual.get("reading_success_verified"):
@@ -260,7 +265,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=SCRIPTED_NOTE)
     parser.add_argument("--interpreter", choices=("scripted", "ollama"), default="scripted")
     parser.add_argument("--model", default=resolve_default_model())
-    parser.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")
+    parser.add_argument("--prompt", choices=("v1", "v2", "v3", "v4"), default="v4")
     parser.add_argument("--ids", nargs="+", default=[], help="Case IDs, separated by commas or spaces.")
     parser.add_argument("--category", action="append", default=[], help="Filter by any of the listed categories.")
     parser.add_argument("--mode", choices=("react", "plan", "baseline"), help="Override the case execution mode.")

@@ -5561,9 +5561,411 @@
     ],
     "dataset": "seed",
     "customer": "C001",
-    "requires_llm": true,
-    "automation": "manual",
-    "sessions": [],
+    "requires_llm": false,
+    "automation": "automated",
+    "sessions": [
+      {
+        "date": "2026-11-20",
+        "process": "new",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Remember North as my preferred area.",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "MEMORY_CONSENT_REQUIRED"
+            ],
+            "expect_reply_contains": [
+              "Reply exactly yes or no"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "MEMORY_SAVED"
+            ],
+            "expect_reply_contains": [
+              "Saved your approved preference"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Submit reading 1235.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1235
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "READING_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [
+              "1235",
+              "Reply exactly yes or no"
+            ],
+            "expect_reply_not_contains": [],
+            "state": [
+              {
+                "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+                "params": [
+                  "C001"
+                ],
+                "expect": 1
+              },
+              {
+                "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+                "params": [
+                  "C001"
+                ],
+                "expect": 0
+              },
+              {
+                "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+                "params": [
+                  "C001"
+                ],
+                "expect": "PENDING_APPROVAL"
+              }
+            ]
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "READING_SUBMITTED"
+            ],
+            "expect_reply_contains": [
+              "Reading submitted",
+              "Receipt"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      },
+      {
+        "date": "2026-11-21",
+        "process": "new",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Submit reading 1240.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1240
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "READING_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [
+              "1240"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "READING_SUBMITTED"
+            ],
+            "expect_reply_contains": [
+              "Reading submitted",
+              "Receipt"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      },
+      {
+        "date": "2026-11-22",
+        "process": "new",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Submit reading 1250.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "reading_submit",
+                  "args": {
+                    "reading_kwh": 1250
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "READING_CONFIRMATION_REQUIRED"
+            ],
+            "expect_reply_contains": [
+              "1250"
+            ],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "yes",
+            "scripted_plan": null,
+            "expect_outcomes": [
+              "READING_SUBMITTED"
+            ],
+            "expect_reply_contains": [
+              "Reading submitted",
+              "Receipt"
+            ],
+            "expect_reply_not_contains": []
+          }
+        ]
+      },
+      {
+        "date": "2026-11-23",
+        "process": "new",
+        "mode": "react",
+        "failure_rate": 0,
+        "failure_scripts": [],
+        "turns": [
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Show my latest bill.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "bill_lookup",
+                  "args": {}
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "BILL_FOUND"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "Check the outage in East.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "East"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_CLEAR"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": []
+          },
+          {
+            "text": "I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. I am planning routine household tasks over the next few days and want the service status for scheduling. This background describes my schedule and needs no separate action. Check whether there is an outage in North.",
+            "scripted_plan": {
+              "intents": [
+                {
+                  "kind": "outage_lookup",
+                  "args": {
+                    "area": "North"
+                  }
+                }
+              ]
+            },
+            "expect_outcomes": [
+              "OUTAGE_ACTIVE"
+            ],
+            "expect_reply_contains": [],
+            "expect_reply_not_contains": [],
+            "context_stress": true
+          }
+        ]
+      }
+    ],
     "end_state": [
       {
         "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
@@ -5595,8 +5997,7 @@
         "expect": "NORTH"
       }
     ],
-    "notes": "",
-    "reason": "Run P05 memory setup, add alternating bill/outage turns, and use a real model to preflight and freeze a bounded input and context budget where both trim policies can be compared. Record actual tokens, evictions, mandatory-field retention, and outage intent and outcome accuracy."
+    "notes": "Deterministic scripted stress test. The separate budget experiment measures real provider counts, context retention and interpretation on the frozen request when Ollama is available."
   },
   {
     "id": "I01",

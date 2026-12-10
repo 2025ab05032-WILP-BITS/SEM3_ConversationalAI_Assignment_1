@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from unittest.mock import patch
 
+from experiments.task4_stress import compare_estimated
 from service_mate.agent import Agent
 from service_mate.audit import AuditLog, customer_reference, open_log
 from service_mate.contracts import Outcome, ToolResult
@@ -94,6 +95,9 @@ def run_turn(agent, interpreter, turn, receipt_id):
         if receipt_id is None:
             return {**row, "error": "No prior reply returned a receipt."}, receipt_id
         text = text.replace("{receipt}", receipt_id)
+    if turn.get("context_stress"):
+        parts = {**agent._memory_context(text), "current_turn": text, "repair": None}
+        row["context_stress"] = compare_estimated(parts)
     if isinstance(interpreter, ScriptedInterpreter):
         interpreter.for_turn(turn)
     if "expect_history_indices" in turn:

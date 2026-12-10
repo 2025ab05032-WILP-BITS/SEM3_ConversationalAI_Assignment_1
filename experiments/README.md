@@ -14,32 +14,18 @@ This directory is for reproducible experiment definitions and result summaries. 
 | Context trimming | mandatory-fields vs another policy | fixed stress prompt | retained fields, evictions, tokens, intent/result accuracy |
 | Reliability | failure scripts for each tool | fixed fixture and dates | physical attempts, retries, circuit state, successful receipt |
 
-## Task 4(b) first-session recall
-
-Run the controlled comparison from the project root with Ollama running locally.
+## Task 4 state, memory and budget
 
 ```powershell
-python -m experiments.run_task4_memory --model llama3.2:3b --output runtime/task4-memory.jsonl
+python -m experiments.run_task4_state_trace --out-dir runtime/task4-state-trace
+python -m experiments.run_task4_memory
+python -m experiments.run_task4_retrieval
+python -m experiments.run_task4_context --session-audit runtime/task4-live/audit/P01.jsonl
 ```
 
-The runner replays the P04 bill-first case, a variant with an early outage, and a variant with a leading conversation turn. It evaluates recency and outage-first at 2, 4, 5, and 6 turns. Each answer uses only the retained rows, with the original turn indices. A gap before the first visible service yields an unknown answer. `recall_status` records whether the answer matched the scripted ground truth, was unknown, or was incorrect.
+The state trace is built from a scripted session and its audited snapshots. Short-term replay compares fixed P01 and P04 histories using full, recency, relevance and summary policies. Long-term replay uses the dated P05 history and the query fixture in `data/task4_retrieval_queries.json`. The budget experiment compares protected fields and evictions for priority, oldest-first and blind strategies. It records live prompt latency and provider counts when Ollama is available. Run the memory cases first to supply the `--session-audit` file, or omit the flag to use the stress calls alone.
 
-Each JSONL record includes retained and omitted rows, the recall result, and the exact Ollama `prompt_eval_count` for the compact retained-history JSON. The count covers the history payload. Recall itself runs locally without a generation call. A failed token measurement records an error and leaves the count empty. The same comparison is available on **Demo & Evidence**, where measurements can be logged and downloaded for each window size.
-
-## Task 4(c–e) durable memory, privacy, and context budget
-
-Run the repeatable exact-key/date-ranked retrieval comparison and deterministic overflow stress fixture from the project root:
-
-```bash
-python3 -m experiments.run_task4_retrieval --output runtime/task4-retrieval.jsonl
-python3 -m experiments.run_task4_context --output runtime/task4-context.jsonl
-```
-
-The first runner compares exact preference and outage retrieval plus service recall ordered by session date and insertion ID against a unified latest-insertion baseline. The second logs four overflow turns, retained/cut history and tool-output counts, and a blind-truncation baseline. Its fixed four-bytes-per-token counter makes the trimming comparison repeatable; live model prompts use Ollama's `prompt_eval_count` and report per-part estimates and evictions in the audit `model_end` event.
-
-The **Memory across three dated sessions** evidence scenario launches three new Python processes against one isolated SQLite database. It checks preference persistence/replacement/deletion across restarts, retains operational service history, then scans every database table, the surviving transcript, every unedited session log, and the exact bytes exposed by the audit download control after deletion. Area names may remain only in the shared static area/outage fixtures; no customer-scoped row may retain the deleted preference.
-
-The default prompt split is an 8,192-token model context with up to 512 tokens reserved for generation. The remaining 7,680 tokens cover input; system rules and a 64-token provider framing reserve are deducted before optional context. History and tool results are evicted oldest-first while saved preferences and the current turn remain protected. This project does not enable the separate 3,000/400-token challenge variant.
+Results and raw records go under `experiments/results/task4/`. Deterministic estimates are identified separately from provider measurements. Use `--estimator-only` to explicitly skip optional live measurements. See [state and memory](../docs/state_and_memory.md) for the defaults and their rationale.
 
 ## Naming convention
 

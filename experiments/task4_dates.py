@@ -5,6 +5,8 @@ from datetime import date
 import json
 from pathlib import Path
 
+from experiments.task4_evidence import scan_customer_values
+from service_mate.db import open_db
 from service_mate.intents import Intent, IntentKind
 from ui.backend import CustomerSession
 
@@ -41,7 +43,8 @@ def run(database: Path, logs: Path, day: date, phase: int) -> dict:
         recalled = exercise("recall replacement", "What do you remember about me?", ("MEMORY_RECALL",))
         if "preferred_area=EAST" not in recalled.text or "NORTH" in recalled.text:
             raise RuntimeError("Replacement preference was not isolated to East")
-        exercise("forget preference", "Forget preferred area", ("MEMORY_DELETED",))
+        exercise("request deletion", "Forget preferred area", ("MEMORY_CONSENT_REQUIRED",))
+        exercise("confirm deletion", "yes", ("MEMORY_DELETED",), approval=session.account_view().approval_target)
         exercise("confirm no personal preference", "What do you remember about me?", ("MEMORY_RECALL",))
         final = exercise("area requires clarification", "Any outage?", ("AREA_REQUIRED",),
                          (Intent(IntentKind.OUTAGE),))
@@ -52,36 +55,10 @@ def run(database: Path, logs: Path, day: date, phase: int) -> dict:
         if "outage" not in remaining.text.casefold():
             raise RuntimeError("Operational service history was unexpectedly deleted")
 
-        import sqlite3
-        connection = sqlite3.connect(session.database)
-        try:
-            tables = [row[0] for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-            personal = []
-            table_scans = 0
-            static_reference_hits = {}
-            for table in tables:
-                table_scans += 1
-                columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
-                rows = connection.execute(f"SELECT * FROM {table}").fetchall()
-                hits = sum(1 for row in rows for value in row if value is not None
-                           and any(area in str(value).upper() for area in ("NORTH", "EAST")))
-                if hits:
-                    static_reference_hits[table] = hits
-                if "customer_id" not in columns:
-                    continue
-                owner_index = columns.index("customer_id")
-                for row in rows:
-                    if row[owner_index] != session.account:
-                        continue
-                    personal.extend(str(value) for value in row if value is not None)
-            if any("NORTH" in value.upper() or "EAST" in value.upper() for value in personal):
-                raise RuntimeError("Preference value remains in a customer-scoped database row")
-            non_reference_hits = set(static_reference_hits) - {"areas", "outages"}
-            if non_reference_hits:
-                raise RuntimeError(f"Deleted area value remains in unexpected database tables: {sorted(non_reference_hits)}")
-        finally:
-            connection.close()
+        with open_db(session.database) as connection:
+            matches, table_scans = scan_customer_values(connection, session.account, ("NORTH", "EAST"))
+            if matches:
+                raise RuntimeError(f"Preference value remains in customer-scoped columns: {sorted(matches)}")
 
         transcript = json.dumps([{"text": turn.text, "reply": turn.reply.text}
                                  for turn in session.transcript], ensure_ascii=False).upper()
@@ -98,8 +75,7 @@ def run(database: Path, logs: Path, day: date, phase: int) -> dict:
                 if "NORTH" in artifact_text or "EAST" in artifact_text or session.account in artifact_text:
                     raise RuntimeError("Preference value or customer PII remains in an audit/download artifact")
         checks.append({"step": "post-deletion full table/transcript/all-log/download scan", "pass": True,
-                       "database_tables_scanned": table_scans,
-                       "static_service_reference_tables": sorted(static_reference_hits)})
+                       "database_tables_scanned": table_scans})
     else:
         raise ValueError("phase must be 1, 2, or 3")
     return {"phase": phase, "session_id": session.session_id, "checks": checks,

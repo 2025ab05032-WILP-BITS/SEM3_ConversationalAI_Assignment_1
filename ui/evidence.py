@@ -1,6 +1,7 @@
 """Presenter controls, reproducible backend checks, and recorded evidence."""
 
 from dataclasses import replace
+from hashlib import sha256
 from datetime import datetime, timedelta, timezone
 import json
 from statistics import mean
@@ -10,8 +11,8 @@ from uuid import uuid4
 
 import streamlit as st
 
-from experiments.run_task4_memory import P04_STEPS
-from service_mate.audit import open_log
+from experiments.run_task4_memory import p04_steps
+from service_mate.audit import AuditLog, open_log
 from service_mate.intents import Condition, Dependency, Intent, IntentKind
 from service_mate.llm import ModelError, list_installed_models
 from service_mate.memory import FIRST_SERVICE_QUESTION, FIRST_SERVICE_WINDOW
@@ -69,9 +70,14 @@ def _session_controls(active: CustomerSession) -> None:
             prompt = run.selectbox("Prompt version", prompts, index=prompts.index(active.settings.prompt))
             mode = run.selectbox("Execution mode", ["react", "plan", "baseline"], index=("react", "plan", "baseline").index(active.mode))
             few_shot = run.checkbox("Add few-shot examples", value=active.settings.few_shot)
+            context_tokens = run.number_input("Context tokens", min_value=256, value=active.settings.context_tokens, step=128)
+            reply_tokens = run.number_input("Reply tokens", min_value=1, value=active.settings.reply_tokens, step=32)
             rate = run.selectbox("Random tool failures", [0.0, 0.2], format_func=lambda x: f"{x:.0%}")
             seed = run.number_input("Failure seed", step=1, value=34)
             if st.form_submit_button("Start session", type="primary"):
+                if reply_tokens >= context_tokens - 64:
+                    st.error("Leave space for the prompt and chat framing by reducing the reply budget.")
+                    return
                 target = active.database
                 if keep_database == "Shared Streamlit demo database":
                     target = base
@@ -80,7 +86,8 @@ def _session_controls(active: CustomerSession) -> None:
                     import_snapshot(target)
                 st.session_state["customer_session"] = CustomerSession(
                     target, runtime_root() / "audit", account, day,
-                    settings=replace(active.settings, model=model, prompt=prompt, few_shot=few_shot),
+                    settings=replace(active.settings, model=model, prompt=prompt, few_shot=few_shot,
+                                     context_tokens=context_tokens, reply_tokens=reply_tokens),
                     mode=mode, failure_rate=rate, failure_seed=seed,
                 )
                 st.session_state.pop("chat_action", None)
@@ -175,7 +182,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
                               "Check": "Pass" if check["pass"] else "Fail"})
         current = sessions[-1]
     elif name == FIRST_SERVICE_SCENARIO:
-        for text, expected, plan in P04_STEPS:
+        for text, expected, plan in p04_steps():
             exercise(text, expected, plan)
     elif name == BILL_REQUEST_SCENARIO:
         exercise("Show my November bill.", ("BILL_FOUND",), direct_bills=True)
@@ -306,19 +313,27 @@ def _history_view(session: CustomerSession, *, key: str, case_id: str | None = N
 
     st.caption(f"The {session.settings.model} token count covers the retained JSON history payload.")
     measurement_key = f"{key}_measurement"
-    signature = (session.session_id, session.settings, windows)
+    serialized = json.dumps({policy: window.entries for policy, window in windows.items()}, sort_keys=True)
+    signature = (session.session_id, session.settings, sha256(serialized.encode("utf-8")).hexdigest())
     evidence_log = session.log.with_suffix(".memory.jsonl")
     if st.button("Measure and log history tokens", key=f"{key}_measure"):
         with st.spinner("Measuring history with Ollama…"):
-            records = measure_history(session, limit, windows)
+            with open_log(session.log.with_suffix(".memory.audit.jsonl")) as raw:
+                audit = AuditLog(raw, uuid4().hex)
+                records = measure_history(session, limit, windows, on_llm_call=lambda event: audit.emit("llm_call", **event))
         measured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with open_log(evidence_log) as stream:
             for record in records:
                 record.update(ts_utc=measured_at, case_id=case_id)
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
-        st.session_state[measurement_key] = (signature, {record["policy"]: record for record in records})
+        st.session_state[measurement_key] = (signature, {
+            row["policy"]: {key: row[key] for key in ("history_input_tokens", "token_count_error")} for row in records
+        })
     measured = st.session_state.get(measurement_key)
-    measurements = measured[1] if measured and measured[0] == signature else {}
+    if measured and measured[0] != signature:
+        st.session_state.pop(measurement_key, None)
+        measured = None
+    measurements = measured[1] if measured else {}
     labels = {"recency": "Recency", "relevance": "Outage-first relevance"}
     for column, (policy, window) in zip(st.columns(2), windows.items()):
         column.markdown(f"**{labels[policy]}**")

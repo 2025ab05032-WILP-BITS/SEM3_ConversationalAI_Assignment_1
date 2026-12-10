@@ -1,0 +1,146 @@
+[
+  {
+    "id": "Q1",
+    "date": "2026-11-20",
+    "intents": [
+      "outage_lookup",
+      "preferred_area"
+    ],
+    "relevant": [
+      "preferred_area"
+    ]
+  },
+  {
+    "id": "Q2",
+    "date": "2026-11-20",
+    "intents": [
+      "reading_submit"
+    ],
+    "relevant": [
+      "reading_submit@2026-11-20"
+    ]
+  },
+  {
+    "id": "Q3",
+    "date": "2026-11-20",
+    "intents": [
+      "reading_submit",
+      "outage_lookup"
+    ],
+    "relevant": [
+      "preferred_area",
+      "reading_submit@2026-11-20"
+    ]
+  },
+  {
+    "id": "Q4",
+    "date": "2026-11-21",
+    "intents": [
+      "outage_lookup",
+      "preferred_area"
+    ],
+    "relevant": [
+      "preferred_area"
+    ]
+  },
+  {
+    "id": "Q5",
+    "date": "2026-11-21",
+    "intents": [
+      "reading_submit"
+    ],
+    "relevant": [
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21"
+    ]
+  },
+  {
+    "id": "Q6",
+    "date": "2026-11-21",
+    "intents": [
+      "reading_submit",
+      "outage_lookup"
+    ],
+    "relevant": [
+      "preferred_area",
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21"
+    ]
+  },
+  {
+    "id": "Q7",
+    "date": "2026-11-22",
+    "intents": [
+      "outage_lookup",
+      "preferred_area"
+    ],
+    "relevant": [
+      "preferred_area"
+    ]
+  },
+  {
+    "id": "Q8",
+    "date": "2026-11-22",
+    "intents": [
+      "reading_submit"
+    ],
+    "relevant": [
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21",
+      "reading_submit@2026-11-22"
+    ]
+  },
+  {
+    "id": "Q9",
+    "date": "2026-11-22",
+    "intents": [
+      "reading_submit",
+      "outage_lookup"
+    ],
+    "relevant": [
+      "preferred_area",
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21",
+      "reading_submit@2026-11-22"
+    ]
+  },
+  {
+    "id": "Q10",
+    "date": "2026-11-23",
+    "intents": [
+      "outage_lookup",
+      "preferred_area"
+    ],
+    "relevant": [
+      "preferred_area",
+      "outage_lookup@2026-11-23"
+    ]
+  },
+  {
+    "id": "Q11",
+    "date": "2026-11-23",
+    "intents": [
+      "reading_submit"
+    ],
+    "relevant": [
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21",
+      "reading_submit@2026-11-22"
+    ]
+  },
+  {
+    "id": "Q12",
+    "date": "2026-11-23",
+    "intents": [
+      "reading_submit",
+      "outage_lookup"
+    ],
+    "relevant": [
+      "preferred_area",
+      "outage_lookup@2026-11-23",
+      "reading_submit@2026-11-20",
+      "reading_submit@2026-11-21",
+      "reading_submit@2026-11-22"
+    ]
+  }
+]
