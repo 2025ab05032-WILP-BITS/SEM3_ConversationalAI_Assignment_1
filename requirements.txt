@@ -1,0 +1,2 @@
+# The ServiceMate core uses only the Python standard library.
+-r requirements-ui.txt

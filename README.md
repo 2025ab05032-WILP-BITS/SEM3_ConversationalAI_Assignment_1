@@ -34,9 +34,9 @@ python -m streamlit run app.py
 
 Open `http://127.0.0.1:8501` if it does not open automatically. The app imports the synthetic November 2026 snapshot into `runtime/streamlit/billing.sqlite` on first launch. Scenario runs create separate databases under `runtime/streamlit/scenarios`. The existing CLI uses its own database and log paths.
 
-For free-text interpretation, start Ollama and install `llama3.2:3b` with `ollama pull llama3.2:3b` if needed. Set `SERVICEMATE_UI_MODEL` before launching to choose the default model. **Developer → Demo & Evidence** can select a model for the developer session. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory.
+For free-text interpretation, start Ollama and install the primary model `qwen2.5:3b` with `ollama pull qwen2.5:3b` if needed. Set `SERVICEMATE_MODEL` to override the default for the CLI, UI and experiments. `SERVICEMATE_UI_MODEL` remains an optional UI-only override. **Developer → Demo & Evidence** can select a model for the developer session. `SERVICEMATE_OLLAMA_URL` sets the Ollama endpoint and `SERVICEMATE_UI_RUNTIME` overrides the UI runtime directory.
 
-In **Developer → Chat tools**, turn on **Use Ollama for chat and guided requests** to use the selected model for guided bill, outage, and meter-reading requests, as well as typed bill reviews, preference questions, and reading shortcuts. Each reply shows the number of model calls and available token counts. Confirmations, cancellations, and receipt lookups use direct handling.
+In **Developer → Chat tools**, turn on **Use Ollama for chat and guided requests** to use the selected model for guided bill, outage, and meter-reading requests, as well as typed bill reviews, preference questions, and reading shortcuts. Each reply shows the number of interpretation attempts and available chat token counts. Confirmations, cancellations, and receipt lookups use direct handling.
 
 - **User** provides one conversation for bills, outages, readings, receipts, preferences, and bill requests. Switch the synthetic **Account** in the sidebar. **My Service → Service Requests** lists the selected account's submitted requests.
 - **Developer** contains **Chat tools**, the guided **Bill Review** panel, **My Service**, and **Demo & Evidence**. For the three required evidence scenes, use **Retry and save one reading**, **Reading confirmation after restart**, and **Memory across three dated sessions**. Download the generated JSONL for the report.
@@ -83,7 +83,7 @@ Use the existing modules and fixed scenarios rather than starting a second appli
 ### 1. Verify the baseline
 
 ```bash
-python3 -m unittest discover -s tests -p 'test*.py'
+python -m unittest discover -s tests -p 'test*.py'
 python -m service_mate import-billing --db runtime/billing-45.sqlite --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
 python -m service_mate bill --db runtime/billing-45.sqlite --customer 2453076000 --date 2026-11-20 --json
 python -m service_mate outage --db runtime/billing-45.sqlite --area North --date 2026-11-20 --json
@@ -120,3 +120,14 @@ Additional design and experiment scaffolding is documented in:
 ### 4. Add evidence continuously
 
 Use the fixed scenarios in `data/test_plan.md`, and store final-run output under `evidence/`. A report number should be traceable to an unedited JSONL or test summary. Do not put credentials or real customer data in logs or reports.
+
+## Test plan and audit metrics
+
+```powershell
+$env:SERVICEMATE_MODEL = 'qwen2.5:3b'
+python -m experiments.run_test_plan --interpreter scripted
+python -m experiments.run_test_plan --interpreter ollama --ids B01,O01,M01,X01
+python -m experiments.log_metrics runtime/chat.jsonl --out runtime/chat-metrics.json
+```
+
+The test-plan runner creates an isolated database for each case and writes `results.jsonl`, per-case audit files, and JSON and Markdown summaries under `runtime/test-plan/`. Use `--ids` or `--category` to select cases and `--repeat` to rerun them. Scripted results exercise the application with controlled plans. Only the Ollama mode measures live model behavior. The runner records requested retry delays and advances circuit timestamps without waiting, so measured turn latency excludes the configured retry waits. See [the audit schema](docs/log_schema.md) for field definitions and metric recipes.

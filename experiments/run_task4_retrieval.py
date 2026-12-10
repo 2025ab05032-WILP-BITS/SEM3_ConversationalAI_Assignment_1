@@ -1,6 +1,7 @@
 """Repeatable exact-key/date-ranked retrieval comparison against a unified-recency baseline."""
 
 import argparse
+from contextlib import closing
 from datetime import date
 import json
 from pathlib import Path
@@ -12,9 +13,11 @@ from service_mate.tools import get_outage
 
 
 def run() -> dict:
-    with tempfile.TemporaryDirectory(prefix="servicemate-retrieval-") as temp:
+    runtime = Path(__file__).resolve().parent.parent / "runtime"
+    runtime.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="servicemate-retrieval-", dir=runtime) as temp:
         database = Path(temp) / "retrieval.sqlite"
-        with sqlite3.connect(database) as connection:
+        with closing(sqlite3.connect(database)) as connection:
             connection.row_factory = sqlite3.Row
             connection.executescript("""
                 CREATE TABLE customer_preferences (
