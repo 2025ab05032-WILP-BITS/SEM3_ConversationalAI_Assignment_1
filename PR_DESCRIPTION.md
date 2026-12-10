@@ -149,7 +149,6 @@ Added or updated:
 - `evidence/README.md`
 - `docs/architecture.md`
 - `docs/architecture.dot`
-- `docs/architecture.svg`
 
 The existing `README.md` was not replaced.
 

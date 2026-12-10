@@ -1,94 +1,57 @@
 digraph ServiceMateV34 {
-  graph [rankdir=LR, bgcolor="white", fontname="Arial", pad="0.35", nodesep="0.45", ranksep="0.7"];
-  node [shape=box, style="rounded,filled", fillcolor="#F7FAFC", color="#334155", fontname="Arial", fontsize=11, margin="0.12,0.08"];
+  graph [rankdir=LR, bgcolor="white", fontname="Arial", pad="0.3", nodesep="0.42", ranksep="0.6"];
+  node [shape=box, style="rounded,filled", fillcolor="#F7FAFC", color="#334155", fontname="Arial"];
   edge [color="#64748B", fontname="Arial", fontsize=9];
 
-  subgraph cluster_interface {
-    label="User Interface"; color="#94A3B8";
-    ui [label="Terminal / JSONL UI\nchat.py"];
+  subgraph cluster_channels {
+    label="Channels";
+    cli [label="Terminal / JSONL\nservice_mate/chat.py::run_chat()\nservice_mate/chat.py::_loop()"];
+    stream [label="Streamlit\napp.py::prepare_workspace()\nui/user.py / ui/developer.py\nui/chat.py / ui/my_service.py\nui/bill_review.py / ui/evidence.py"];
+    customer [label="Streamlit session\nui/backend.py::CustomerSession.turn()\nui/backend.py::UserConversation.turn()"];
+    stream -> customer;
   }
 
-  subgraph cluster_conversation {
-    label="Conversation Manager"; color="#94A3B8";
-    chat [label="Chat Loop\nrun_chat / _loop"];
-    agent [label="Agent Turn Loop\nAgent.turn / _handle"];
-    state [label="In-Process Conversation State\nPending plan, observations,\npending reading, turn index"];
+  subgraph cluster_engine {
+    label="Conversation and orchestration";
+    agent [label="Turn and routing\nservice_mate/agent.py::Agent.turn()\nservice_mate/agent.py::Agent._handle()"];
+    plan [label="Interpret and execute\nservice_mate/agent.py::Agent._interpret()\nservice_mate/agent.py::Agent._execute()\nservice_mate/agent.py::Agent._step()"];
+    validate [label="JSON and domain validation\nservice_mate/intents.py::parse_plan()\nservice_mate/tool_specs.py::validate_tool_args()"];
+    observe [label="Observation and re-plan on deviation\nservice_mate/agent.py::Agent._adapt()\nservice_mate/react.py::validate_adaptation()\n6 actions / 3 re-plan calls / turn deadline"];
+    model [label="Ollama HTTP · qwen2.5:3b\nservice_mate/llm.py::OllamaInterpreter.complete_with_context()\nservice_mate/llm.py::trim_prompt_parts()\nprompts/system_v5.txt / prompts/react_observe_v1.txt"];
+    response [label="Template response\nservice_mate/replies.py::display()"];
   }
 
-  subgraph cluster_llm {
-    label="LLM Interpretation"; color="#94A3B8";
-    prompts [label="Prompts\nsystem_v1.txt / system_v2.txt\nfew_shot_examples.json"];
-    ollama [label="Ollama Interpreter\nllm.py"];
-    parser [label="Structured Plan Validation\nintents.py / parse_plan"];
-    repair [label="Repair Strategy\none repair attempt + safe clarification"];
+  subgraph cluster_storage {
+    label="State and domain";
+    state [label="Pending plan, observation and clarification\nservice_mate/agent.py::Agent.state_snapshot()"];
+    tools [label="Owned bill, outage, reading and receipt\nservice_mate/tools.py::get_bill()\nservice_mate/tools.py::get_outage()\nservice_mate/tools.py::prepare_reading()\nservice_mate/tools.py::submit_reading()\nservice_mate/tools.py::get_reading_receipt()\nservice_mate/bill_review.py::BillReviewFlow.respond()"];
+    reliability [label="Per-tool reliability\nservice_mate/reliability.py::ReliabilityController.call()\nservice_mate/reliability.py::FailureSimulator\n150 ms retry / 3 failures / 31 s cooldown / 1 probe"];
+    memory [label="Short and long-term memory\nservice_mate/memory.py::MemoryStore.short_history()\nservice_mate/memory.py::MemoryStore.retrieve()\nRecent session slots / ranked owned history"];
+    db [shape=cylinder, fillcolor="#EFF6FF", label="SQLite · service_mate/db.py\nReference data and billing\nReading operations and service episodes\nCircuits, conversation slots, preferences"];
+    ingest [label="Fixture import\nservice_mate/billing_import.py::import_billing()"];
   }
 
-  subgraph cluster_control {
-    label="Orchestration and Safety"; color="#94A3B8";
-    react [label="ReAct / Conditional Controller\nindependent + dependent actions"];
-    baseline [label="Static Baseline Mode\nfor Task 3 comparison"];
-  }
-
-  subgraph cluster_tools {
-    label="Domain Tools"; color="#94A3B8";
-    read [label="Read Tools\nget_bill / get_outage"];
-    write [label="Confirmed Write Tools\nprepare_reading / submit_reading\ncancel_reading"];
-    validate [label="Safety Checks\naccount ownership, meter ownership,\nrange, date, delta, approval, idempotency"];
-    circuit [label="V34 Reliability\ntool_circuits table exists\nretry/circuit behavior planned"];
-  }
-
-  subgraph cluster_data {
-    label="Durable Data"; color="#94A3B8";
-    db [shape=cylinder, fillcolor="#EFF6FF", label="SQLite Database\ndb.py"];
-    seed [label="Seed and Billing Fixture\nseed.json / billing ledger"];
-    runtime [label="Implemented Runtime Tables\nreading_operations, readings,\nservice_episodes, tool_circuits"];
-    billing [label="Billing ODS Import\nbilling_import.py / atomic snapshot"];
-  }
-
-  subgraph cluster_output {
-    label="Observability and Response"; color="#94A3B8";
-    observe [label="Tool Observations\noutcome codes and data"];
-    reply [label="Reply Renderer\nreplies.py"];
-    audit [shape=folder, fillcolor="#FFF7ED", label="JSONL Audit Log\naudit.py\nLLM/tool events, tokens, latency"];
-  }
-
-  subgraph cluster_memory {
-    label="Memory and Restart — Planned"; color="#94A3B8";
-    memory [fillcolor="#FFF7ED", label="Long-Term Memory\ncustomer preferences / episodes\nconsent / forget / ranking"];
-    restart [fillcolor="#FFF7ED", label="Restart Recovery\npending confirmation / receipt reconciliation"];
-  }
-
-  ui -> chat [label="customer text"];
-  chat -> agent [label="session turn"];
-  agent -> state [label="load / update"];
-  agent -> ollama [label="interpret request"];
-  ollama -> prompts [label="system prompt"];
-  ollama -> parser [label="raw JSON"];
-  parser -> repair [label="invalid", style=dashed];
-  repair -> ollama [label="second attempt", style=dashed];
-  parser -> react [label="validated intents"];
-  react -> baseline [label="baseline comparison", style=dashed];
-  react -> read [label="bill / outage"];
-  react -> write [label="meter reading"];
-  read -> validate;
-  write -> validate;
-  validate -> circuit [label="tool execution"];
-  circuit -> db [label="read / atomic write"];
-  db -> seed [label="fixture data"];
-  db -> runtime [label="operation state"];
-  read -> observe [label="ToolResult"];
-  write -> observe [label="receipt / error"];
-  circuit -> observe [label="retry / open / probe"];
-  observe -> react [label="observe → adapt"];
-  react -> reply [label="outcome codes"];
-  reply -> chat [label="customer reply"];
-  chat -> ui [label="terminal / JSONL"];
-  agent -> audit [label="privacy-safe events"];
-  ollama -> audit [label="model metrics"];
-  read -> audit [label="tool metrics"];
-  write -> audit [label="operation metrics"];
-  agent -> memory [label="planned", style=dashed];
-  memory -> db [label="planned", style=dashed];
-  restart -> db [label="planned", style=dashed];
-  billing -> db [label="atomic import"];
+  audit [shape=folder, fillcolor="#FFF7ED", label="Privacy-safe JSONL\nservice_mate/audit.py::AuditLog.emit()\nllm_call, tool events, react_step, state_snapshot"];
+  cli -> agent;
+  customer -> agent;
+  agent -> state [label="turn state"];
+  agent -> memory [label="scoped slots and context"];
+  agent -> plan;
+  agent -> response [label="control replies"];
+  plan -> model [label="context and request"];
+  model -> validate [label="structured output"];
+  validate -> plan [label="checked plan"];
+  plan -> tools [label="checked arguments and approval"];
+  tools -> reliability;
+  reliability -> db;
+  memory -> db;
+  ingest -> db;
+  state -> db [label="durable reading operations"];
+  reliability -> observe [label="outcome"];
+  observe -> model [label="deviation"];
+  observe -> plan [label="adaptation"];
+  plan -> response [label="tool outcomes"];
+  agent -> audit;
+  model -> audit;
+  reliability -> audit;
 }

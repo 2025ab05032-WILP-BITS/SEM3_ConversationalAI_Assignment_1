@@ -324,18 +324,14 @@ Raw customer text and raw model text are not recorded as personal audit fields.
 
 ## Architecture diagram
 
-Files:
+The current diagram renders in Mermaid in [docs/architecture.md](docs/architecture.md). The [Graphviz source](docs/architecture.dot) mirrors it.
 
-- `docs/architecture.svg`
-- `docs/architecture.dot`
-- `docs/architecture.md`
+To render an SVG locally after installing Graphviz:
 
-Regenerate SVG:
-
-```bash
-command -v dot
+~~~powershell
+dot -V
 dot -Tsvg docs/architecture.dot -o docs/architecture.svg
-```
+~~~
 
 ## SQLite inspection
 

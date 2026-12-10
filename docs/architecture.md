@@ -1,214 +1,81 @@
-# ServiceMate V34 Architecture
+# ServiceMate architecture
 
-## Scope
-
-ServiceMate is an electricity customer-service assistant for Group 142, Variant V34. It is implemented in Python with SQLite and a local Ollama LLM adapter.
-
-The current system supports:
-
-- Bill lookup by customer, bill ID and billing period.
-- Outage lookup by known service area and session date.
-- Independent and conditional multi-step requests.
-- Structured JSON plan validation and one model repair attempt.
-- ReAct and static-baseline execution modes.
-- Billing ODS import and fixed synthetic fixtures.
-- Confirmed meter-reading preparation and submission.
-- Operation IDs, receipts and duplicate-write prevention.
-- Privacy-conscious JSONL audit events.
-
-The following assignment components remain planned: restart-resumable confirmation state, automatic retries and circuit behavior, persistent memory, memory-ranking strategies and context trimming.
-
-## Architecture diagram
-
-The report-ready SVG is `docs/architecture.svg`. Its editable Graphviz source is `docs/architecture.dot`.
-
-## Components
-
-| Component | Implementation | Responsibility |
-|---|---|---|
-| `service_mate/__main__.py` | Implemented | CLI commands and top-level error handling |
-| `service_mate/chat.py` | Implemented | Terminal/JSONL loop, Ollama selection and session startup |
-| `service_mate/agent.py` | Implemented | Turn state, plan execution, confirmations and ReAct observations |
-| `service_mate/intents.py` | Implemented | JSON shape checks, intent grounding and repairable business validation |
-| `service_mate/llm.py` | Implemented | Ollama discovery and chat-completion calls |
-| `service_mate/tools.py` | Implemented in part | Bill/outage reads and confirmed meter-reading operations |
-| `service_mate/db.py` | Implemented in part | SQLite schema, seed loading, migrations and transactions |
-| `service_mate/replies.py` | Implemented | Authoritative rendering of bill and outage results |
-| `service_mate/audit.py` | Implemented | Privacy-conscious append-only JSONL events |
-| `service_mate/billing_import.py` | Implemented | Atomic ODS snapshot import |
-| Memory tables | Planned | Customer preferences, episodes and context state |
-| Reliability controller | Planned | Retries, wait, circuit opening and recovery |
-| Restart controller | Planned | Resume pending confirmation/operation after process restart |
-
-## Component flow
+The user-facing Streamlit chat and JSONL or terminal CLI enter the same turn engine. The Developer pages provide guided requests, fault controls and evidence. The paths in the diagram reference the implementation. V5 and Qwen2.5:3b are the current application defaults. The CLI also exposes the model, prompt and optional token-count cache as settings.
 
 ```mermaid
-flowchart TD
-    UI[Terminal or JSONL UI\nchat.py] --> CHAT[Chat loop / session\nrun_chat / _loop]
-    CHAT --> STATE[Conversation state\nAgent pending plan, observations\npending reading operation]
-    CHAT --> AGENT[Conversation manager\nAgent.turn / _handle]
-
-    AGENT --> PROMPT[Prompt files\nsystem_v1 / system_v2 / few-shot]
-    PROMPT --> LLM[Ollama interpreter\nllm.py]
-    LLM --> JSON[Raw structured JSON]
-    JSON --> PARSER[Plan parser and grounding\nintents.py]
-    PARSER -->|Invalid| REPAIR[Safe repair attempt]
-    REPAIR --> LLM
-
-    PARSER -->|Validated plan| CONTROL{Orchestration}
-    CONTROL --> REACT[ReAct / conditional loop]
-    CONTROL --> BASELINE[Static baseline mode]
-
-    REACT --> READ[Read tools\nget_bill / get_outage]
-    REACT --> WRITE[Confirmed write tools\nprepare_reading / submit_reading]
-
-    READ --> SAFETY[Scope and input validation]
-    WRITE --> SAFETY
-    SAFETY --> DB[(SQLite database\ndb.py)]
-
-    DB --> FIXTURE[Seed and billing data]
-    DB --> OPS[reading_operations]
-    DB --> EPISODES[service_episodes]
-    DB --> CIRCUIT[tool_circuits\nstate table; behavior planned]
-
-    READ --> OBS[Tool observations]
-    WRITE --> OBS
-    OBS --> REACT
-    REACT --> REPLY[Reply renderer\nreplies.py]
-    REPLY --> CHAT
-
-    AGENT --> AUDIT[JSONL audit log\naudit.py]
-    LLM --> AUDIT
-    READ --> AUDIT
-    WRITE --> AUDIT
-
-    MEMORY[Long-term memory\nplanned] --> AGENT
-    MEMORY --> DB
+flowchart TB
+    subgraph channels["Channels"]
+        cli["Terminal / JSONL<br/>service_mate/chat.py::run_chat()<br/>service_mate/chat.py::_loop()"]
+        ui["Streamlit<br/>app.py::prepare_workspace()<br/>ui/user.py / ui/developer.py<br/>ui/chat.py / ui/my_service.py<br/>ui/bill_review.py / ui/evidence.py"]
+        customer["Streamlit session<br/>ui/backend.py::CustomerSession.turn()<br/>ui/backend.py::UserConversation.turn()"]
+        ui --> customer
+    end
+    subgraph conversation["Conversation and orchestration"]
+        agent["Turn and routing<br/>service_mate/agent.py::Agent.turn()<br/>service_mate/agent.py::Agent._handle()"]
+        planner["Interpret and execute<br/>service_mate/agent.py::Agent._interpret()<br/>service_mate/agent.py::Agent._execute()<br/>service_mate/agent.py::Agent._step()"]
+        model["Ollama HTTP / qwen2.5:3b<br/>service_mate/llm.py::OllamaInterpreter.complete_with_context()<br/>service_mate/llm.py::trim_prompt_parts()<br/>prompts/system_v5.txt / prompts/react_observe_v1.txt"]
+        validation["Validation<br/>service_mate/intents.py::parse_plan()<br/>service_mate/tool_specs.py::validate_tool_args()"]
+        observe["Observe and adapt on deviation<br/>service_mate/agent.py::Agent._adapt()<br/>service_mate/react.py::validate_adaptation()<br/>6 actions / 3 re-plan calls / turn deadline"]
+        replies["Template response<br/>service_mate/replies.py::display()"]
+    end
+    subgraph domain["State and domain"]
+        state["Pending plan, observations and clarification<br/>service_mate/agent.py::Agent.state_snapshot()"]
+        tools["Scoped tools and confirmed writes<br/>service_mate/tools.py::get_bill()<br/>service_mate/tools.py::get_outage()<br/>service_mate/tools.py::prepare_reading()<br/>service_mate/tools.py::submit_reading()<br/>service_mate/tools.py::get_reading_receipt()<br/>service_mate/bill_review.py::BillReviewFlow.respond()"]
+        reliability["Per-tool failure handling<br/>service_mate/reliability.py::ReliabilityController.call()<br/>service_mate/reliability.py::FailureSimulator<br/>150 ms retry / 3 failures / 31 s cooldown / 1 probe"]
+        memory["Session slots and ranked owned history<br/>service_mate/memory.py::MemoryStore.short_history()<br/>service_mate/memory.py::MemoryStore.retrieve()"]
+        db["SQLite · service_mate/db.py<br/>References and billing, operations and episodes<br/>Circuits, conversation slots, preferences"]
+        ingest["Fixture import<br/>service_mate/billing_import.py::import_billing()"]
+    end
+    audit["Privacy-safe JSONL<br/>service_mate/audit.py::AuditLog.emit()<br/>llm_call, tool events, react_step, state_snapshot"]
+    cli --> agent
+    customer --> agent
+    agent --> planner
+    agent --> state
+    agent --> memory
+    agent --> replies
+    planner --> model
+    model --> validation
+    validation --> planner
+    planner --> tools
+    tools --> reliability
+    reliability --> db
+    reliability --> observe
+    observe -->|Deviation| model
+    observe -->|Checked adaptation| planner
+    planner --> replies
+    state -->|Operation state| db
+    memory --> db
+    ingest --> db
+    agent --> audit
+    model --> audit
+    reliability --> audit
 ```
 
-## Request patterns
+The [Graphviz source](architecture.dot) mirrors the diagram. Mermaid is the current rendering for this checkout.
 
-### Simple bill or outage lookup
+## Turn handling and state
 
-```text
-customer text
-→ Ollama plan interpretation
-→ parse_plan grounding validation
-→ get_bill or get_outage
-→ database observation
-→ reply rendering
-→ privacy-conscious audit event
-```
+- The turn engine checks pending confirmations, explicit preferences, receipt requests and guided plans before free-text interpretation. The model client assembles the protected rules and current turn with scoped optional history. The parser validates JSON, grounded arguments and dependencies. Tool dispatch applies the tool schema and ownership checks. The reply module renders authoritative outcomes.
+- In ReAct mode, the executor advances through the checked actions, records outcomes and asks the model for an adapted plan only after designated deviations. A replacement is validated against the request and the original write authority. The action cap is six, the re-plan cap is three, and each turn has a 120-second deadline. [ReAct controller](../service_mate/react.py) · [Turn execution](../service_mate/agent.py)
+- In-process state includes the pending plan and its next action, observations, clarification flags, the review draft and turn counters. Streamlit carries its state in the active browser session. SQLite preserves owned pending or approved reading operations, committed readings and receipts, filed reviews and episodes, scoped history and consented preferences, and the tool circuits. On a fresh CLI process the agent reloads a valid pending reading and can reconcile a committed receipt. A fresh CLI chat uses a new session ID, and the in-process plan cursor and bill-review draft have session lifetimes. [Agent state](../service_mate/agent.py) · [Restart evidence](../experiments/results/task6_v34/verified/fixed/audit/F07.jsonl)
+- The short-term default retains six turns for the current customer and session using recency. Stored slots carry intent kinds, outcomes and applicable identifiers or area. Ranked long-term retrieval filters to the customer and session date, then balances relevance, recency and importance under item and token limits. It includes approved preferences and dated service history. The prompt trimmer further fits the context to the local model budget. [Memory policies](../docs/state_and_memory.md) · [Retrieval code](../service_mate/memory.py)
+- Reference tables include areas, customers, meters and outages. Billing uses bills, the billing ledger and import snapshots. Operations and history use readings, reading operations, service requests and service episodes. Circuits use the per-tool table. Conversation slots and preferences are separately scoped. [Schema](../service_mate/db.py) · [Billing tables](../service_mate/billing_schema.py)
 
-### Independent multi-step lookup
+## Design choices and alternatives
 
-```text
-plan [outage lookup, bill lookup]
-→ execute outage lookup
-→ observe OUTAGE_ACTIVE or OUTAGE_CLEAR
-→ execute independent bill lookup
-→ combine observed outcomes in reply
-```
+| Choice | Alternative considered | Reason and evidence |
+|---|---|---|
+| Validated JSON intent plans | Free-text parsing or provider-native tool calls | One provider-independent format supports domain checks and comparable prompt experiments. [Prompting experiments](task2_prompting.md) |
+| Repository-owned ReAct control | An agent framework such as LangChain | The loop exposes dependencies, failure behavior and action caps directly in the implementation. [Tool and replanning design](tools.md) |
+| Re-plan on deviations | An LLM call after every tool result | A checked condition can advance the plan locally, and failures supply an observed reason for re-planning. [Lifecycle evidence](../evidence/lifecycle/README.md) |
+| Template replies | Model-written service outcomes | The response reflects the observed result, including unavailable tools or uncertain writes. [Reply code](../service_mate/replies.py) · [Failure evidence](v34_reliability.md) |
+| SQLite | JSON flat files or in-memory state | Transactions, ownership constraints and durable operation IDs support restart and idempotent writes. [Restart audit](../experiments/results/task6_v34/verified/fixed/audit/F07.jsonl) |
+| Local Ollama | Hosted inference | Inference stays local and the provider returns call-level timing and token counts. The separate cost study projects hosted equivalents. [Model and cost study](task5_models_cost.md) |
+| Per-tool circuits | A global circuit | Failures block the affected tool while independent tools can proceed. After cooldown one probe can claim the circuit. [V34 evaluation](v34_reliability.md) |
+| Explicit confirmation | Model-inferred consent | Authority stays in a scoped pending operation and the user grants it through a standalone confirmation. Resume reuses persisted authority. [Reading safety tests](../tests/test_task3_reliability.py) |
+| Stored slots | Full user transcripts | Scoped identifiers and outcome codes support follow-ups with bounded context and keep raw message text out of durable memory. [Retention and privacy](state_and_memory.md) |
+| Recent session window and ranked long-term history | Full history, alternate session ordering, or date-only long-term retrieval | Recency keeps active slots predictable. Separately ranked history brings relevant older events into a limited budget. [Memory comparisons](state_and_memory.md) |
 
-### Conditional lookup
+## Lifecycle evidence
 
-```text
-plan [outage lookup, conditional bill lookup]
-→ execute outage lookup
-→ store observation at its plan index
-→ evaluate outage_active or outage_clear
-→ execute or skip the bill lookup
-→ respond with the observed status
-```
-
-### Static baseline
-
-The baseline mode exists for Task 3 comparison. It requests an independent tool lookup without the ReAct dependency adaptation. Conditional bills are reported as baseline-dependent work rather than executed automatically.
-
-## Meter-reading write flow
-
-```text
-Submit-reading request
-→ parse reading_submit intent
-→ validate reading value, date, meter and ownership
-→ reject invalid/foreign/conflicting request
-→ create PENDING_APPROVAL operation
-→ return exact yes/no confirmation prompt
-→ mixed or non-exact approval leaves operation unchanged
-→ yes calls submit_reading
-→ insert reading row
-→ mark operation COMMITTED
-→ create service episode
-→ return receipt
-→ repeat request reconciles the existing operation
-```
-
-No reading row or service episode is committed before exact approval.
-
-### Implemented write guards
-
-- Current-customer meter ownership.
-- Integer kWh values from 0 to 999999.
-- No future reading date.
-- No reading older than seven days.
-- No value lower than the latest reading.
-- No increase greater than 1000 kWh.
-- No same-meter/same-date conflict.
-- One operation ID per pending or committed write.
-- Atomic reading, operation and episode commit.
-
-## Reliability boundary
-
-The SQLite `tool_circuits` table and the reading-operation tables exist. The following V34 behavior is not yet implemented as a tested runtime state machine:
-
-- Retry a failed tool with a short wait.
-- Open a circuit after three consecutive failures.
-- Block calls while the circuit is open.
-- Probe after the recovery interval.
-- Preserve the open/probe state across restart.
-- Reconcile commit-versus-timeout submissions.
-
-## Conversation state boundary
-
-The current Agent retains in-process state for:
-
-- The pending lookup plan.
-- The next plan index.
-- Tool observations.
-- Pending reading operation ID.
-- Awaiting-reading-value clarification.
-- Turn index and session date.
-
-Long-term preferences and durable cross-process pending state are not yet implemented.
-
-## Memory boundary
-
-The architecture reserves a future memory component, but no preference, history-ranking or deletion behavior is implemented yet. The intended database boundary is separate from the audit log so customer preferences and episodes can be owned by customer and forgotten on request.
-
-## Audit and privacy boundary
-
-`audit.py` appends structured JSONL events. Audit entries include event/session IDs, timestamps, turn index and operational metrics. Raw customer utterances and raw model text should not be copied into personal audit fields.
-
-The application also preserves synthetic fixture and billing ownership boundaries:
-
-- Bill lookups remain scoped to the current customer.
-- Reading submissions validate the customer's owned meter.
-- Foreign customer or meter requests are refused or made indistinguishable where required.
-- Billing future-date queries do not expose future bills.
-
-## Design choices
-
-- Keep state outside the LLM in Python and SQLite.
-- Use structured plans rather than free-text tool calls.
-- Validate model output before tool execution.
-- Keep read tools scoped and reject unknown or foreign identifiers.
-- Use operation IDs and transaction boundaries for write idempotency.
-- Preserve existing CLI/chat entry points instead of introducing a framework.
-- Keep an existing static baseline for fair ReAct comparison.
-
-## Alternatives rejected
-
-- Direct free-text model-to-tool dispatch, because model output can be malformed or ungrounded.
-- An agent framework with hidden state, because the assignment requires a traceable implementation and own ReAct logic.
-- In-memory-only pending writes, because restart recovery requires durable operation state.
-- A web UI first, because local CLI and JSONL evidence are easier to reproduce and test.
+The [lifecycle index](../evidence/lifecycle/README.md) links the real CLI runs and adjacent audits. The [pattern catalog](patterns.md) maps requests to the execution paths.
