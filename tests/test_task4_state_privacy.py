@@ -24,18 +24,22 @@ RUNTIME = Path(__file__).resolve().parent.parent / "runtime"
 
 class Scripted:
     def __init__(self, kind, args):
+        # Store a fixed model result for the privacy scenario.
         self.output = ModelResult(json.dumps({"intents": [{"kind": kind, "args": args}]}))
 
     def complete(self, text, *, repair_code, timeout):
+        # Serve the fixture result for a plain model request.
         return self.output
 
     def complete_with_context(self, text, *, repair_code, timeout, context):
+        # Save the supplied context for inspection and serve the fixture model result.
         self.context = context
         return self.output
 
 
 class Task4StatePrivacyTests(unittest.TestCase):
     def setUp(self):
+        # Prepare a temporary database for the account and session privacy tests.
         RUNTIME.mkdir(exist_ok=True)
         folder = TemporaryDirectory(dir=RUNTIME)
         self.addCleanup(folder.cleanup)
@@ -44,12 +48,14 @@ class Task4StatePrivacyTests(unittest.TestCase):
         initialize_db(self.database)
 
     def agent(self, conn, model=None, customer="C001", session="first"):
+        # Build an agent for a specified account and session and return its audit stream for checks.
         stream = StringIO()
         agent = Agent(conn, customer, DAY, model or Scripted("unsupported", {}), AuditLog(stream, session),
                       session_id=session)
         return agent, stream
 
     def test_grounded_followup_stays_in_customer_and_session_scope(self):
+        # Verify that a follow-up can resolve an earlier area only in the original customer session.
         with write_database(self.database) as (conn, _):
             model = Scripted("outage_lookup", {"area": "NORTH"})
             agent, log = self.agent(conn, model)
@@ -65,6 +71,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
                 self.assertIn("UNGROUNDED_ARGUMENT", other_log.getvalue())
 
     def test_bill_history_is_grounded_and_reading_arguments_stay_text_only(self):
+        # Check that bill details may come from retained history while meter-reading arguments must come from the current text.
         sources = retained_slot_sources([{"slots": {"bill_id": "B101", "period": "2026-11"}}], AREAS, None)
         plan = '{"intents":[{"kind":"bill_lookup","args":{"bill_id":"B101"}}]}'
         self.assertEqual(parse_plan(plan, "Show that bill again.", AREAS, memory_sources=sources)[0].grounding,
@@ -76,6 +83,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
                        "Submit that reading.", AREAS, memory_sources={"reading_kwh": {"1235": "history"}})
 
     def test_changed_and_forgotten_values_are_scrubbed_from_every_owned_column(self):
+        # Scan the customer's stored records for stale values after replacement and forgetting.
         with write_database(self.database) as (conn, _):
             agent, stream = self.agent(conn)
             agent.turn("Remember West as my preferred area.")
@@ -103,6 +111,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
             self.assertNotIn("EAST", stream.getvalue())
 
     def test_structured_memory_paraphrases_use_consent(self):
+        # Verify that structured paraphrases around saving or removing preferences still go through consent.
         paraphrases = [
             ("Please forget my area", {"action": "forget", "key": "preferred_area"}),
             ("Don't remember my outage area any more", {"action": "forget", "key": "preferred_area"}),
@@ -125,6 +134,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
                         self.assertEqual(agent.turn("no").outcomes, ("MEMORY_DECLINED",))
 
     def test_other_customer_context_summary_and_service_history_are_empty(self):
+        # Inspect the other account's model context and verify that it contains none of the original account's history or preferences.
         with write_database(self.database) as (conn, _):
             owner, _ = self.agent(conn)
             owner.turn("Remember West as my preferred area.")
@@ -144,6 +154,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
             self.assertNotIn("WEST", log.getvalue())
 
     def test_ui_drops_forgotten_preference_from_transcript_and_context(self):
+        # Check that forgetting a preference clears stale values from the active UI transcript and context.
         session = CustomerSession(self.database, self.folder / "audit", "C001", DAY, failure_rate=0.0)
         session.turn("Remember West as my preferred area.")
         session.turn("yes", approval=session.account_view().approval_target)
@@ -156,6 +167,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
         self.assertIsNone(session.account_view().preference_proposal)
 
     def test_other_ui_session_invalidates_cached_preference_after_forget(self):
+        # Check that a separate UI session clears cached context when it observes the shared privacy revision.
         logs = self.folder / "audit"
         first = CustomerSession(self.database, logs, "C001", DAY, failure_rate=0.0)
         first.turn("Remember West as my preferred area.")
@@ -172,6 +184,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
         self.assertIsNone(other.service.account_view().preference_proposal)
 
     def test_migration_preserves_existing_v4_turns(self):
+        # Check that upgrading a version 4 database preserves its existing conversation turns.
         with write_database(self.database) as (conn, _):
             conn.execute("ALTER TABLE conversation_turns DROP COLUMN slots_json")
             conn.execute("ALTER TABLE customers DROP COLUMN memory_revision")
@@ -185,6 +198,7 @@ class Task4StatePrivacyTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
 
     def test_dated_p01_audit_omits_preference_data_and_customer_ids(self):
+        # Check that the dated preference scenario records neither raw preference values nor customer IDs in its audit trail.
         out = self.folder / "plan"
         self.assertEqual(run_test_plan(["--interpreter", "scripted", "--ids", "P01", "--out-dir", str(out)]), 0)
         data = (out / "audit" / "P01.jsonl").read_text(encoding="utf-8")

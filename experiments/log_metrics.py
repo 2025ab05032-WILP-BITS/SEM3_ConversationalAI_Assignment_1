@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 def read_audit(path):
+    """Yield parsed audit event dicts from a JSONL file, raising on malformed lines."""
     with path.open(encoding="utf-8") as stream:
         for number, line in enumerate(stream, 1):
             if line.strip():
@@ -21,6 +22,7 @@ def read_audit(path):
 
 
 def latency(values):
+    """Summarize the available latency measurements with a sample count and two percentiles."""
     values = sorted(value for value in values if value is not None)
     return {"count": len(values), **{
         f"p{percent}": values[ceil(percent * len(values) / 100) - 1] if values else None
@@ -29,6 +31,7 @@ def latency(values):
 
 
 def summarize_turn(events):
+    """Collect model call counts, token usage, and response time for one audited turn."""
     calls = [row for row in events if row["event"] == "llm_call"]
     replies = [row for row in events if row["event"] == "reply"]
     return {
@@ -43,6 +46,7 @@ def summarize_turn(events):
 
 
 def summarize(paths):
+    """Aggregate tool reliability, model usage, and turn latency across audit files."""
     tools = {}
     turns = []
     calls = []
@@ -100,6 +104,7 @@ def summarize(paths):
 
 
 def main(argv=None):
+    """Summarize the supplied audit files and write the result to a file or standard output."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audit", type=Path, nargs="+")
     parser.add_argument("--out", type=Path)

@@ -46,10 +46,12 @@ class ImportResult:
 
 
 def _displayed(cell: ET.Element) -> str:
+    """Read the visible text from the paragraphs inside a spreadsheet cell."""
     return "\n".join("".join(paragraph.itertext()) for paragraph in cell.findall("text:p", NS)).strip()
 
 
 def _cells(row: ET.Element) -> list[ET.Element]:
+    """Expand repeated ODS cells up to the width of the billing columns."""
     width = len(WORKBOOK_COLUMNS)
     result: list[ET.Element] = []
     for cell in row:
@@ -65,6 +67,7 @@ def _cells(row: ET.Element) -> list[ET.Element]:
 
 
 def _cell_value(cell: ET.Element, kind: str) -> str:
+    """Read a cell's text, date, or numeric value in the form expected by the importer."""
     if kind == "text":
         return _displayed(cell)
     if kind == "date":
@@ -73,6 +76,7 @@ def _cell_value(cell: ET.Element, kind: str) -> str:
 
 
 def _value(raw: str, kind: str) -> SourceValue:
+    """Validate a source value and convert it to the type used in the billing ledger."""
     raw = raw.strip()
     if kind == "text":
         if not raw:
@@ -98,6 +102,7 @@ def _value(raw: str, kind: str) -> SourceValue:
 
 
 def _record(values: list[str], position: int) -> dict[str, SourceValue]:
+    """Convert one billing row into named fields and identify the column if validation fails."""
     if len(values) != len(WORKBOOK_COLUMNS):
         raise BillingImportError(f"Row {position} does not have all billing columns.")
     record = {}
@@ -110,6 +115,7 @@ def _record(values: list[str], position: int) -> dict[str, SourceValue]:
 
 
 def read_workbook(path: Path) -> Workbook:
+    """Find the billing ledger in an ODS workbook and return its validated rows and source hash."""
     source = path.read_bytes()
     try:
         with ZipFile(BytesIO(source)) as archive:
@@ -147,6 +153,7 @@ def read_workbook(path: Path) -> Workbook:
 
 
 def _read_csv(path: Path) -> Workbook:
+    """Read the UTF-8 CSV into the same row format as read_workbook."""
     source = path.read_bytes()
     if len(source) > MAX_CONTENT_BYTES:
         raise BillingImportError("Billing CSV exceeds the supported size.")
@@ -163,6 +170,7 @@ def _read_csv(path: Path) -> Workbook:
 
 
 def _status(value: SourceValue) -> BillStatus:
+    """Restrict imported payment statuses to the values used by the billing ledger."""
     status = BillStatus(str(value).upper())
     if status not in {BillStatus.PAID, BillStatus.PENDING, BillStatus.OVERDUE}:
         raise BillingImportError("Unexpected payment status in workbook.")
@@ -173,6 +181,7 @@ def _ensure_matching(
     conn: sqlite3.Connection, insert: str, fields: tuple, query: str, key: tuple, expected: tuple,
     kind: str,
 ) -> None:
+    """Insert a record and reject any existing row whose values conflict with the import."""
     conn.execute(insert, fields)
     found = conn.execute(query, key).fetchone()
     if found is None or tuple(found) != expected:
@@ -180,6 +189,7 @@ def _ensure_matching(
 
 
 def _insert_reading(conn: sqlite3.Connection, meter: str, day: date, value: SourceValue) -> None:
+    """Save a validated meter reading, allowing a repeat import when the value matches."""
     if type(value) is not int or not 0 <= value <= 999999:
         raise BillingImportError("Meter readings must be whole kWh from 0 to 999999.")
     iso = day.isoformat()
@@ -193,6 +203,7 @@ def _insert_reading(conn: sqlite3.Connection, meter: str, day: date, value: Sour
 
 
 def _insert_service_data(conn: sqlite3.Connection, path: Path) -> None:
+    """Load service areas and outages from the companion fixture."""
     data = load_seed(path, fields_by_table=SERVICE_FIELDS)
     conn.executemany(
         "INSERT INTO areas (area_id) VALUES (?) ON CONFLICT DO NOTHING", data["areas"],
@@ -211,6 +222,7 @@ def _import_row(
     conn: sqlite3.Connection, record: dict[str, SourceValue], import_id: int,
     period: str, due: date, previous: date, present: date,
 ) -> None:
+    """Map one source row to the account, meter, readings, bill, and ledger records."""
     customer = normalize_code(str(record["account_id"]))
     if not customer.isascii() or not customer.isdecimal():
         raise BillingImportError("Expected a numeric account ID in the billing workbook.")
@@ -250,6 +262,7 @@ def import_billing(
     database: Path, path: Path, *, period: str, due: date, previous: date, present: date,
     csv_input: bool = False, service_data: Path | None = None, reset: bool = False,
 ) -> ImportResult:
+    """Import a dated billing snapshot as one database transaction."""
     period = parse_period(period)
     if previous >= present or present.strftime("%Y-%m") != period or due < present:
         raise BillingImportError(

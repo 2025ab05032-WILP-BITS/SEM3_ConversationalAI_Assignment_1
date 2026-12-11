@@ -22,21 +22,25 @@ from service_mate.tools import ReadingReceipt, submit_reading
 
 class ScriptedInterpreter:
     def for_turn(self, turn):
+        """Load the scripted model replies and fallback plan for the next test turn."""
         plan = turn.get("scripted_plan") or {"intents": [{"kind": "unsupported", "args": {}}]}
         self.responses = iter(turn.get("scripted_responses", [plan]))
         self.fallback = plan
 
     def complete(self, text, *, repair_code, timeout):
+        """Return the next scripted reply in the same format as an Ollama response."""
         response = next(self.responses, self.fallback)
         return ModelResult(response if isinstance(response, str) else json.dumps(response))
 
 
 class ScriptedReplanner(ScriptedInterpreter):
     def for_turn(self, turn):
+        """Load both the initial plan and the scripted replanning replies for a turn."""
         super().for_turn(turn)
         self.adaptations = iter(turn.get("scripted_replans", []))
 
     def replan(self, request, *, repair_code, timeout):
+        """Return the next scripted adaptation or signal that the turn has used them all."""
         result = next(self.adaptations, None)
         if result is None:
             raise ModelError("SCRIPT_EXHAUSTED", "No observation response is scripted for this turn.")
@@ -48,6 +52,7 @@ class ReadingInterrupted(BaseException):
 
 
 def evaluate_state(database, checks):
+    """Check the expected database state after a test scenario using read-only queries."""
     with open_db(database) as connection:
         connection.execute("PRAGMA query_only = ON")
         results = []
@@ -59,6 +64,7 @@ def evaluate_state(database, checks):
 
 
 def age_open_circuits(connection, seconds):
+    """Age open circuits so the next test turn can exercise recovery without a real wait."""
     rows = connection.execute(
         "SELECT tool_name, opened_at FROM tool_circuits WHERE state = 'OPEN' AND opened_at IS NOT NULL"
     ).fetchall()
@@ -72,6 +78,7 @@ def age_open_circuits(connection, seconds):
 
 
 def recency_only_preference(agent):
+    """Read the latest retained area for the recency-only comparison."""
     rows = agent.connection.execute(
         """SELECT value FROM (
              SELECT value, updated_date AS day FROM customer_preferences
@@ -85,6 +92,7 @@ def recency_only_preference(agent):
 
 
 def run_turn(agent, interpreter, turn, receipt_id):
+    """Execute a scripted action or customer turn and return its observations and latest receipt ID."""
     retry_delays = []
     row = {"session_id": agent.audit.session_id, "worker_pid": os.getpid()}
     if "advance_circuit_clock_seconds" in turn:
@@ -108,6 +116,7 @@ def run_turn(agent, interpreter, turn, receipt_id):
         memory_policy = patch.object(agent.memory, "get_preference", return_value=recency_only_preference(agent))
 
     def interrupt_submit(connection, customer, operation_id, session_date):
+        """Simulate an interrupted submission before or after writing the reading, as requested by the case."""
         if turn["interrupt"] == "after_commit":
             submit_reading(connection, customer, operation_id, session_date)
         raise ReadingInterrupted()
@@ -165,6 +174,7 @@ def run_turn(agent, interpreter, turn, receipt_id):
 
 
 def run_session(request, session, stream, progress, receipt_id):
+    """Run the ordered turns in one worker session and record the final state for the test runner."""
     database = Path(request["database"])
     day = date.fromisoformat(session["date"])
     audit = AuditLog(stream, session["session_id"])
@@ -218,6 +228,7 @@ def run_session(request, session, stream, progress, receipt_id):
 
 
 def main():
+    """Read a batch request from standard input and emit its worker results as JSON."""
     request = json.load(sys.stdin)
     progress = request["progress"]
     receipt_id = request.get("receipt_id")

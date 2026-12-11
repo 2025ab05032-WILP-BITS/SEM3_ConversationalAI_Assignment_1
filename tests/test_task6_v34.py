@@ -22,6 +22,7 @@ RUNTIME = Path(__file__).resolve().parent.parent / "runtime"
 
 class V34EdgeTests(unittest.TestCase):
     def setUp(self):
+        # Seed the test database and create an audit stream for the reliability edge cases.
         RUNTIME.mkdir(exist_ok=True)
         scratch = TemporaryDirectory(dir=RUNTIME)
         self.addCleanup(scratch.cleanup)
@@ -32,12 +33,14 @@ class V34EdgeTests(unittest.TestCase):
         self.addCleanup(self.sleep.stop)
 
     def agent(self, conn, scripts=(), rate=0, customer="C001"):
+        # Build a test agent with the requested failure script and return its audit stream.
         stream = StringIO()
         model = Agent(conn, customer, DAY, OfflineInterpreter(), AuditLog(stream, "v34-test"),
                       direct_bills=True, failures=FailureSimulator(rate, scripts=scripts))
         return model, stream
 
     def test_open_circuit_reports_countdown_and_zero_physical_attempts(self):
+        # Verify that an open circuit tells the customer when to retry and records zero backend attempts.
         with write_database(self.database) as (conn, _):
             agent, stream = self.agent(conn, ("get_bill=fail,fail,fail",))
             now = datetime(2026, 11, 20, tzinfo=timezone.utc)
@@ -51,12 +54,14 @@ class V34EdgeTests(unittest.TestCase):
             self.assertEqual(ends[-1]["attempts"], 0)
 
     def test_lookup_exhausted_does_not_guess(self):
+        # Check that an exhausted outage lookup reports the attempts without inventing the result.
         with write_database(self.database) as (conn, _):
             agent, _ = self.agent(conn, ("get_outage=fail,fail,fail",))
             reply = agent.turn("Check North for an outage.", plan=(Intent(IntentKind.OUTAGE, area="NORTH"),))
             self.assertEqual(reply.text, "I couldn't reach the outage service after 3 attempts. I have not guessed the result.")
 
     def test_submit_exhausted_is_confirmed_absent_then_reconciles_or_resumes(self):
+        # Check that a missing receipt confirms the failed write and a later continuation can save the reading.
         with write_database(self.database) as (conn, _):
             agent, stream = self.agent(conn, ("submit_reading=fail,fail,fail,ok",))
             agent.turn("Submit reading 1235.")
@@ -76,6 +81,7 @@ class V34EdgeTests(unittest.TestCase):
             self.assertEqual([row["code"] for row in events], ["READING_RECEIPT_NOT_FOUND"])
 
     def test_only_failed_receipt_check_produces_uncertain_submit_message(self):
+        # Verify that a failed receipt lookup leaves the submission status uncertain.
         with write_database(self.database) as (conn, _):
             agent, _ = self.agent(conn, ("submit_reading=fail,fail,fail",))
             agent.turn("Submit reading 1235.")
@@ -85,6 +91,7 @@ class V34EdgeTests(unittest.TestCase):
             self.assertIn("receipt check failed", reply.text)
 
     def test_failed_cancel_revokes_previous_approval(self):
+        # Check that a failed cancellation still invalidates the previous approval.
         with write_database(self.database) as (conn, _):
             agent, _ = self.agent(conn, ("submit_reading=fail,fail,fail", "cancel_reading=fail,fail,fail"))
             agent.turn("Submit reading 1235.")
@@ -97,6 +104,7 @@ class V34EdgeTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM service_episodes").fetchone()[0], 0)
 
     def test_failure_streak_spans_calls_and_success_resets_only_its_tool(self):
+        # Check that failures accumulate across calls and a successful call only resets its own tool's circuit.
         with write_database(self.database) as (conn, _):
             controller = ReliabilityController(conn, FailureSimulator(
                 scripts=("get_bill=fail,ok,fail,fail,fail", "get_outage=fail"),
@@ -116,6 +124,7 @@ class V34EdgeTests(unittest.TestCase):
                 controller.call("get_bill", lambda: self.fail("open circuits cannot call the backend"))
 
     def test_all_reading_and_lookup_backends_fail_without_a_saved_write(self):
+        # Check that persistent backend failures leave no committed reading or service episode.
         with write_database(self.database) as (conn, _):
             prepare_reading(conn, "C001", "M001", DAY, 1235)
             prepare_reading(conn, "C002", "M002", DAY, 500)
@@ -135,6 +144,7 @@ class V34EdgeTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM service_episodes").fetchone()[0], 0)
 
     def test_seeded_thousand_calls_inside_exact_binomial_interval(self):
+        # Verify that a thousand seeded fault draws fall within the expected binomial interval.
         report = seeded_draw_check()
         self.assertTrue(report["within_interval"], report)
 

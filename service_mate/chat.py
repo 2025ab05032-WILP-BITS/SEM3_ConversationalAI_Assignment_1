@@ -30,10 +30,12 @@ HELP = (
 
 class OfflineInterpreter:
     def complete(self, text, *, repair_code, timeout):
+        """Report that model generation is unavailable in an offline session."""
         raise ModelError("OFFLINE", "Ollama is disabled for this session.")
 
 
 def add_chat_command(commands) -> None:
+    """Register the terminal chat options and connect the command to run_chat."""
     chat = commands.add_parser("chat", help="Start the ServiceMate terminal assistant.")
     chat.add_argument("--db", type=Path, required=True)
     chat.add_argument("--customer", required=True, help="Scoped demo customer ID.")
@@ -68,6 +70,7 @@ def add_chat_command(commands) -> None:
 
 
 def _settings(args: argparse.Namespace) -> ModelSettings:
+    """Convert terminal options into validated settings for the Ollama client."""
     model = resolve_default_model() if args.model is None else args.model
     if not MODEL_TAG.fullmatch(model):
         raise ValueError("Invalid Ollama model tag.")
@@ -85,6 +88,7 @@ def _settings(args: argparse.Namespace) -> ModelSettings:
 
 
 def _choose_model(settings: ModelSettings) -> str | None:
+    """Let the terminal user choose from installed Ollama models or exit the picker."""
     models = list_installed_models(settings.base_url)
     if not models:
         raise ModelError(
@@ -113,10 +117,12 @@ def _choose_model(settings: ModelSettings) -> str | None:
 
 
 def _output(data: dict) -> None:
+    """Emit a JSON line immediately so callers can read the event as it happens."""
     print(json.dumps(data), flush=True)
 
 
 def _message(line: str, *, structured: bool) -> str:
+    """Extract customer text from either a plain line or a JSONL request."""
     if not structured:
         return line
     entry = json.loads(line)
@@ -126,6 +132,7 @@ def _message(line: str, *, structured: bool) -> str:
 
 
 def _loop(agent: Agent, session_id: str, *, structured: bool, failure_rate: float, failure_seed: int) -> None:
+    """Read terminal requests and send each valid turn to Agent.turn in the selected output format."""
     if structured:
         _output({"event": "session_started", "session_id": session_id,
                  "failure_rate": failure_rate, "failure_seed": failure_seed})
@@ -156,6 +163,7 @@ def _loop(agent: Agent, session_id: str, *, structured: bool, failure_rate: floa
 
 
 def run_chat(args: argparse.Namespace) -> int:
+    """Open the account database and audit log, then start the interactive chat loop."""
     settings = _settings(args)
     failures = FailureSimulator(args.failure_rate, args.failure_seed, tuple(args.failure_script))
     session_date = (

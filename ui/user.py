@@ -10,6 +10,7 @@ from ui.my_service import show_requests
 
 
 def show() -> None:
+    """Set up the customer view and display its chat and service requests."""
     st.set_page_config(layout="centered")
     database = st.session_state["demo_database"]
     accounts = st.session_state["demo_accounts"]
@@ -44,7 +45,9 @@ def show() -> None:
 
 
 def _chat(conversation, account_view) -> None:
+    """Render the customer transcript and the controls for chatting or answering a pending confirmation."""
     def send(text: str) -> None:
+        """Submit a customer message with the active approval target and refresh the view."""
         conversation.turn(text, approval=account_view.approval_target)
         st.rerun()
 

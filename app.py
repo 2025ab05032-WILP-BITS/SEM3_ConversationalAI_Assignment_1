@@ -14,6 +14,7 @@ st.set_page_config(page_title="ServiceMate", page_icon="⚡", layout="wide",
 
 @st.cache_resource(show_spinner="Preparing the November 2026 demo data…")
 def prepare_workspace(root):
+    """Initialise the demo database and load synthetic accounts into the Streamlit cache."""
     database = root / "billing.sqlite"
     import_snapshot(database)
     return database, demo_accounts(database)

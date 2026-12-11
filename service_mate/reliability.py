@@ -27,6 +27,7 @@ class CircuitOpenError(RuntimeError):
     """The tool is blocked while its persisted circuit is open."""
 
     def __init__(self, tool_name: str, retry_after: int):
+        """Carry the affected tool and wait time back to the caller when a circuit blocks a call."""
         super().__init__(tool_name)
         self.retry_after = retry_after
 
@@ -35,6 +36,7 @@ class FailureSimulator:
     """Choose faults by seed or by an explicit sequence of backend attempts."""
 
     def __init__(self, rate: float = 0.0, seed: int = DEFAULT_FAILURE_SEED, scripts: tuple[str, ...] = ()):
+        """Set up repeatable fault sampling and validate any scripted faults for individual tools."""
         if not 0 <= rate <= 1:
             raise ValueError("Failure rate must be between 0 and 1.")
         self.rate = rate
@@ -53,6 +55,7 @@ class FailureSimulator:
             self.scripts[tool] = deque(sequence)
 
     def next_fault(self, tool: str) -> str | None:
+        """Take the next scripted fault for a tool or sample one from the configured failure rate."""
         script = self.scripts.get(tool)
         if script:
             step = script.popleft()
@@ -80,15 +83,18 @@ class ToolAttempt:
 class ReliabilityController:
     def __init__(self, connection: sqlite3.Connection, failures: FailureSimulator | None = None, *,
                  retry: bool = True, circuit: bool = True):
+        """Set up tool retries and circuit tracking against the shared database."""
         self.connection = connection
         self.failures = failures
         self.retry = retry
         self.circuit = circuit
 
     def _utcnow(self) -> datetime:
+        """Use UTC for all circuit timestamps and cooldown checks."""
         return datetime.now(timezone.utc)
 
     def _row(self, tool_name: str) -> sqlite3.Row:
+        """Load a tool's circuit state, creating a closed circuit on first use."""
         row = self.connection.execute(
             "SELECT * FROM tool_circuits WHERE tool_name = ?",
             (tool_name,),
@@ -109,6 +115,7 @@ class ReliabilityController:
         return row
 
     def _record_success(self, tool_name: str) -> None:
+        """Close the tool's circuit and reset its failure streak after a successful call."""
         now = self._utcnow().isoformat()
         self.connection.execute(
             """UPDATE tool_circuits
@@ -120,6 +127,7 @@ class ReliabilityController:
         self.connection.commit()
 
     def _record_failure(self, tool_name: str) -> tuple[int, bool]:
+        """Persist a failed attempt and report whether it opened the circuit."""
         now = self._utcnow().isoformat()
         with self.connection:
             result = self.connection.execute(

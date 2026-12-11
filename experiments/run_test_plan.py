@@ -25,6 +25,7 @@ SCRIPTED_NOTE = "Scripted results use controlled plans and do not measure LLM ac
 
 
 def build_database(database, dataset):
+    """Initialize a case database using the requested seed or billing snapshot."""
     if dataset == "seed":
         initialize_db(database)
     elif dataset == "billing45":
@@ -38,6 +39,7 @@ def build_database(database, dataset):
 
 
 def process_batches(case):
+    """Split a case into worker batches at process boundaries while keeping turns in test order."""
     batches = [[]]
     ordered = []
     for session in case["sessions"]:
@@ -59,6 +61,7 @@ def process_batches(case):
 
 
 def execute_batch(request):
+    """Send a batch to experiments.test_plan_worker and capture either its result or an execution error."""
     turn_count = sum(len(session["turns"]) for session in request["sessions"])
     process = subprocess.run(
         [sys.executable, "-B", "-m", "experiments.test_plan_worker"],
@@ -76,6 +79,7 @@ def execute_batch(request):
 
 
 def matches_trace(events, expected, kind):
+    """Check the count and expected fields of audit events of the requested type."""
     actual = [row for row in events if row["event"] == kind]
     return len(actual) == len(expected) and all(
         all(row.get(key) == value for key, value in wanted.items())
@@ -84,6 +88,7 @@ def matches_trace(events, expected, kind):
 
 
 def compare_turn(turn, actual, events):
+    """Compare one turn's reply, service result, and trace with the case expectations."""
     if actual.get("error"):
         return [actual["error"]]
     mismatches = []
@@ -133,6 +138,7 @@ def compare_turn(turn, actual, events):
 
 
 def audit_groups(path):
+    """Group audit events by session and turn for the test-plan comparisons."""
     groups = defaultdict(list)
     for event in read_audit(path):
         groups[event["session_id"], event["turn_index"]].append(event)
@@ -140,6 +146,7 @@ def audit_groups(path):
 
 
 def turn_row(turn, observations, audit, identity):
+    """Combine worker observations, audit metrics, and assertion results into one report row."""
     sequence = turn["sequence"]
     actual = observations.get(sequence, {})
     if turn.get("restart"):
@@ -164,6 +171,7 @@ def turn_row(turn, observations, audit, identity):
 
 
 def run_case(case, iteration, out_dir, args, unavailable):
+    """Run a test case in its own database and collect the checked turns and final state."""
     name = case["id"] if args.repeat == 1 else f"{case['id']}-{iteration:03d}"
     path = out_dir / "audit" / f"{name}.jsonl"
     path.write_text("", encoding="utf-8")
@@ -219,6 +227,7 @@ def run_case(case, iteration, out_dir, args, unavailable):
 
 
 def write_summary(out_dir, cases, args):
+    """Write the test-plan summary and report whether any case failed."""
     totals = Counter(case["status"] for case in cases)
     categories = defaultdict(Counter)
     for case in cases:
@@ -231,6 +240,7 @@ def write_summary(out_dir, cases, args):
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     def cell(text):
+        """Escape pipes and newlines so diagnostic text fits in a Markdown table cell."""
         return text.replace("|", r"\|").replace("\n", " ")
 
     lines = ["# ServiceMate test plan", "", f"Interpreter **{args.interpreter}**.", ""]
@@ -251,6 +261,7 @@ def write_summary(out_dir, cases, args):
 
 
 def select_cases(cases, ids, categories, parser):
+    """Validate requested case IDs and filter the test plan by ID or category."""
     requested = {value.strip().upper() for group in ids for value in group.split(",") if value.strip()}
     tags = {value.strip() for group in categories for value in group.split(",") if value.strip()}
     unknown = (requested - {case["id"] for case in cases}) | (tags - {
@@ -266,6 +277,7 @@ def select_cases(cases, ids, categories, parser):
 
 
 def main(argv=None):
+    """Run the chosen test-plan cases and write the recorded evidence and summary."""
     parser = argparse.ArgumentParser(description=__doc__, epilog=SCRIPTED_NOTE)
     parser.add_argument("--interpreter", choices=("scripted", "ollama"), default="scripted")
     parser.add_argument("--model", default=resolve_default_model())

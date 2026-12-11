@@ -18,6 +18,7 @@ DUPLICATE_PREFIX = "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh"
 
 
 def evaluate(rows):
+    """Score verified bill review resolutions, duplicate filings, and unsupported claims for one experiment arm."""
     grouped = defaultdict(list)
     for row in rows:
         if row["row_type"] == "turn":
@@ -59,6 +60,7 @@ def evaluate(rows):
 
 
 def write_summary(folder, summary):
+    """Write the bill review comparison as JSON and Markdown."""
     (folder / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     lines = ["# Bill Review workflow comparison", "", f"Interpreter: {summary['interpreter']}.", ""]
     if summary["interpreter"] == "scripted":
@@ -82,6 +84,7 @@ def write_summary(folder, summary):
 
 
 def main(argv=None):
+    """Run matching test cases with bill review enabled and disabled, then report the comparison."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--interpreter", choices=("ollama", "scripted"), default="ollama")
     parser.add_argument("--model", default=resolve_default_model())

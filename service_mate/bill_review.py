@@ -61,16 +61,19 @@ class BillReview:
 
     @property
     def reference(self) -> str:
+        """Return the human-readable BR-NNNN reference code for this review."""
         return f"BR-{self.id + REFERENCE_OFFSET}"
 
     @property
     def title(self) -> str:
+        """Return a short display label that describes the kind of review."""
         return "Missing usage" if self.kind == "MISSING_USAGE" else "Bill correction"
 
 
 def list_bill_reviews(
     connection: sqlite3.Connection, customer: str, number: int | None = None,
 ) -> list[BillReview]:
+    """Return up to 15 recent bill reviews for the customer, optionally filtered by ID."""
     rows = connection.execute(
         """SELECT r.id, b.period, r.missing_kwh, r.filed_on, r.status, r.kind, r.details
            FROM service_requests AS r JOIN bills AS b ON b.bill_id = r.bill_id
@@ -91,18 +94,21 @@ class ReviewDraft:
 
     @property
     def ready(self) -> bool:
+        """Return True when the draft has all required fields to be submitted."""
         if self.kind == "MISSING_USAGE":
             return self.amount is not None and self.missing_usage_confirmed
         return bool(self.details)
 
     @property
     def summary(self) -> str:
+        """Return a one-line description of the draft's issue for use in confirmation messages."""
         if self.kind == "MISSING_USAGE":
             return f"{self.amount:,} kWh of missing usage"
         return self.details
 
 
 def _file_review(connection: sqlite3.Connection, customer: str, draft: ReviewDraft, day: date):
+    """Insert the review into service_requests and return the resulting row with a created flag."""
     if not draft.ready:
         raise ValueError("The request details must be complete before submission.")
     with connection:
@@ -133,6 +139,7 @@ def _file_review(connection: sqlite3.Connection, customer: str, draft: ReviewDra
 
 
 def billing_period(text: str, day: date) -> str | None:
+    """Extract an ISO or named billing period from free text, defaulting the year to the session date."""
     if exact := ISO_PERIOD.search(text):
         return parse_period(exact[0])
     if named := NAMED_PERIOD.search(text):
@@ -143,6 +150,7 @@ def billing_period(text: str, day: date) -> str | None:
 
 
 def _amount(text: str) -> int | None:
+    """Parse a single unambiguous positive integer kWh amount from customer text."""
     values = {match[1].replace(",", "") for match in AMOUNT.finditer(text)}
     if len(values) > 1:
         return None
@@ -154,15 +162,18 @@ def _amount(text: str) -> int | None:
 
 
 def review_choice(text: str) -> str:
+    """Normalise text to a whitespace-separated lowercase word sequence for command matching."""
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
 def _trace_tool(trace, tool):
+    """Start a tool trace entry and return a finish callback that records its outcome."""
     call_id = uuid4().hex
     started = monotonic()
     trace("tool_start", tool=tool, call_id=call_id)
 
     def finish(code):
+        """Close the tool trace with its outcome and elapsed time."""
         trace("tool_end", tool=tool, call_id=call_id, code=code, attempts=1, model_tokens=0,
               status="FAILED" if code == "TOOL_UNAVAILABLE" else "SUCCESS",
               latency_ms=round((monotonic() - started) * 1000, 3))
@@ -171,6 +182,7 @@ def _trace_tool(trace, tool):
 
 
 def _call_review_tool(trace, dispatch, tool, args, operation, describe):
+    """Execute a review tool via the dispatch hook or directly, then emit its trace events."""
     if dispatch is not None:
         return dispatch(tool, args, operation, describe)
     finish = _trace_tool(trace, tool)
@@ -197,9 +209,11 @@ class BillReviewFlow:
 
     @property
     def pending(self) -> bool:
+        """Indicate whether a draft or unresolved bill selection is waiting for a reply."""
         return self.draft is not None or self.pending_issue is not None
 
     def handles(self, text: str) -> bool:
+        """Check whether the current message belongs to the bill review flow."""
         return self.pending or self.recognizes(text)
 
     def recognizes(self, text: str) -> bool:
@@ -218,6 +232,7 @@ class BillReviewFlow:
 
     @property
     def stage(self) -> str | None:
+        """Summarize what the customer needs to provide next, if a review is in progress."""
         if self.pending_issue is not None:
             return "waiting for bill selection"
         if self.draft is None:
@@ -232,6 +247,7 @@ class BillReviewFlow:
 
     def respond(self, text, connection, customer, day, trace, *, dispatch=None, intent=None,
                 exact_approval=False) -> tuple[str, str]:
+        """Handle one review turn, including approvals, edits, and status requests."""
         self.last_result = None
         command = review_choice(text)
         if exact_approval:
@@ -269,7 +285,9 @@ class BillReviewFlow:
             return "REVIEW_SERVICE_UNAVAILABLE", "I couldn’t verify the result. Check your request status before trying again."
 
     def _status(self, connection, customer, reference, latest, trace, dispatch):
+        """Look up the customer's review and ask for a reference when several could match."""
         def describe(reviews):
+            """Choose the tool outcome from the matching reviews and the requested reference."""
             if not reviews:
                 return "REVIEW_NOT_FOUND"
             if len(reviews) > 1 and reference is None and not latest:
@@ -300,6 +318,7 @@ class BillReviewFlow:
         return code, message
 
     def _start(self, text, connection, customer, day, trace, dispatch, *, bill_hint=None, intent=None):
+        """Find the bill and create a draft, or ask which bill the customer means."""
         lookup = text if bill_hint is None else bill_hint
         matched_bill = BILL_ID.search(lookup)
         bill_id = intent.bill_id if intent is not None and intent.bill_id else (matched_bill[0] if matched_bill else None)
@@ -338,6 +357,7 @@ class BillReviewFlow:
         return code, f"I found your {bill.period} bill. {question}"
 
     def _continue(self, text, command, connection, customer, day, trace, dispatch):
+        """Apply the customer's clarification or edit and submit a ready draft only after approval."""
         draft = self.draft
         if command in AFFIRMATIVE:
             if draft.ready:
@@ -382,7 +402,9 @@ class BillReviewFlow:
         return self._question(draft)
 
     def _submit(self, draft, connection, customer, day, trace, dispatch):
+        """File the confirmed draft and report its review reference to the customer."""
         def describe(filed):
+            """Distinguish a newly filed review from an existing review or a missing bill."""
             review, created = filed
             return "BILL_NOT_FOUND" if review is None else ("REVIEW_FILED" if created else "REVIEW_ALREADY_FILED")
 
@@ -405,6 +427,7 @@ class BillReviewFlow:
 
     @staticmethod
     def _question(draft: ReviewDraft) -> tuple[str, str]:
+        """Ask for the next missing detail or for confirmation when the draft is complete."""
         if draft.ready:
             if draft.kind == "BILL_CORRECTION":
                 details = re.sub(r"([\\\\\x60*_\[\]<>!~|])", r"\\\1", draft.details)
@@ -429,10 +452,12 @@ class BillReviewStore:
     """Read saved requests for the standalone Developer review view."""
 
     def __init__(self, database: Path, customer: str):
+        """Scope bill review lookups to one customer and database."""
         self.database = database
         self.customer = customer
 
     def recent(self, number: int | None = None) -> list[BillReview]:
+        """Load the customer's recent reviews, optionally limiting the lookup to one reference."""
         with open_db(self.database) as connection:
             return list_bill_reviews(connection, self.customer, number)
 
@@ -441,6 +466,7 @@ class BillReviewConversation(BillReviewFlow):
     """Run the same review workflow from the Developer review view."""
 
     def __init__(self, billing_database: Path, customer: str, day: date, log_dir: Path):
+        """Set up the customer scope and a separate audit log for the review conversation."""
         super().__init__()
         self.store = BillReviewStore(billing_database, normalize_code(customer))
         self.day = day
@@ -450,6 +476,7 @@ class BillReviewConversation(BillReviewFlow):
         self.event_index = 0
 
     def turn(self, text: str) -> str:
+        """Run a review turn against the billing database and audit its outcome."""
         text = text.strip()
         if not text or len(text) > 1200:
             return "Tell me what looks wrong on your bill, or ask for an update on a review request."
@@ -460,6 +487,7 @@ class BillReviewConversation(BillReviewFlow):
                 audit.event_index = self.event_index
 
                 def trace(event, **fields):
+                    """Attach the current turn number to each review audit event."""
                     audit.emit(event, turn_index=self.turn_index, **fields)
 
                 if self.event_index == 0:

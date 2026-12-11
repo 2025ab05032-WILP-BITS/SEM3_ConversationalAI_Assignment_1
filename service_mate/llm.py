@@ -29,6 +29,7 @@ LLMCallHandler = Callable[[dict], None]
 
 
 def resolve_default_model() -> str:
+    """Return configured or default Ollama model name."""
     return os.environ.get("SERVICEMATE_MODEL") or DEFAULT_MODEL
 
 
@@ -51,15 +52,18 @@ class ModelError(RuntimeError):
     """Provider error with a safe code and actionable CLI help."""
 
     def __init__(self, code: str, message: str):
+        """Keep a model failure code alongside the exception message for callers to handle."""
         super().__init__(message)
         self.code = code
 
 
 class Interpreter(Protocol):
+    # Ask the model for an initial or repaired plan within the given timeout.
     def complete(self, text: str, *, repair_code: str | None, timeout: float) -> ModelResult: ...
 
 
 def _metric(payload: dict, key: str) -> int | None:
+    """Extract validated integer metric from payload."""
     value = payload.get(key)
     return value if type(value) is int and value >= 0 else None
 
@@ -89,6 +93,7 @@ class ModelSettings:
     token_count_cache: bool = False
 
     def __post_init__(self):
+        """Reject model settings that leave too little space for the prompt or use unsupported policies."""
         if self.context_tokens < 256 or not 0 < self.reply_tokens < self.context_tokens - 64:
             raise ValueError("Use at least 256 context tokens and leave room for the prompt and chat framing.")
         if self.trim_policy not in {"priority", "oldest", "blind"}:
@@ -102,6 +107,7 @@ class ModelSettings:
                 raise ValueError("Leave room for the prompt and chat framing.")
 
     def generation_for(self, purpose: str) -> GenerationSettings:
+        """Use generation settings for the current call type when an override is available."""
         return self.purpose_settings.get(purpose, GenerationSettings(
             self.temperature, self.seed, self.reply_tokens, self.format_json,
         ))
@@ -124,6 +130,7 @@ def trim_prompt_parts(parts: dict, token_counter, budget: int, *, baseline: bool
         return {"blind_truncated": candidate}, {"blind_truncated_chars": len(original) - len(candidate)}
 
     def serialized():
+        """Encode the context items still retained by the prompt trimmer."""
         return json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
 
     while token_counter(serialized()) > budget:
@@ -141,6 +148,7 @@ def trim_prompt_parts(parts: dict, token_counter, budget: int, *, baseline: bool
 
 
 def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None = None) -> dict:
+    """Make HTTP request to Ollama and parse response."""
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = Request(
         base_url.rstrip("/") + endpoint,
@@ -169,6 +177,7 @@ def _request(base_url: str, endpoint: str, timeout: float, payload: dict | None 
 def _generation(settings: ModelSettings, endpoint: str, timeout: float, payload: dict, *,
                 purpose: str, prompt_hash: str | None, parent_call_id: str | None,
                 on_llm_call: LLMCallHandler | None, prompt_version: str | None = None) -> dict:
+    """Execute model generation and emit call events."""
     options = payload["options"]
     started = monotonic()
     response: dict = {}
@@ -223,6 +232,7 @@ def measure_prompt_tokens(settings: ModelSettings, prompt: str, *, timeout: floa
 
 
 def list_installed_models(base_url: str) -> tuple[str, ...]:
+    """Fetch and validate list of installed Ollama models."""
     entries = _request(base_url, "/api/tags", timeout=5).get("models")
     if not isinstance(entries, list):
         raise ModelError("INVALID_PROVIDER_RESPONSE", "Ollama did not return a model list.")
@@ -237,6 +247,7 @@ def list_installed_models(base_url: str) -> tuple[str, ...]:
 
 class OllamaInterpreter:
     def __init__(self, settings: ModelSettings, on_llm_call: LLMCallHandler | None = None):
+        """Initialize Ollama interpreter with model settings."""
         self.settings = settings
         self.on_llm_call = on_llm_call
         self._token_counts: OrderedDict[bytes, int] = OrderedDict()
@@ -260,7 +271,9 @@ class OllamaInterpreter:
 
     @contextmanager
     def audit_calls(self, parent_call_id: str, handler: LLMCallHandler):
+        """Create context for auditing nested model calls."""
         def publish(event):
+            """Send each model event to the active audit handler and any configured listener."""
             handler(event)
             if self.on_llm_call is not None:
                 self.on_llm_call(event)
@@ -272,10 +285,12 @@ class OllamaInterpreter:
             self._audit_context.reset(scope)
 
     def _request_audit(self):
+        """Get current audit context for model calls."""
         parent, handler = self._audit_context.get()
         return {"parent_call_id": parent, "on_llm_call": handler or self.on_llm_call}
 
     def check_available(self) -> None:
+        """Verify model is installed, raise ModelError if missing."""
         target = self.settings.model
         last_component = target.rsplit("/", 1)[-1]
         accepted = {target} if ":" in last_component else {target, target + ":latest"}
@@ -283,6 +298,7 @@ class OllamaInterpreter:
             raise ModelError("MODEL_NOT_INSTALLED", f"Model {target} is missing. Run 'ollama pull {target}'.")
 
     def complete(self, text: str, *, repair_code: str | None, timeout: float) -> ModelResult:
+        """Generate plan from text with optional repair."""
         messages = [{"role": "system", "content": self.system}]
         if repair_code is not None:
             messages.append({
@@ -314,6 +330,7 @@ class OllamaInterpreter:
         ], timeout, purpose="interpret", prompt_hash=sha256(system.encode("utf-8")).hexdigest())
 
     def replan(self, request: dict, *, repair_code: str | None, timeout: float) -> ModelResult:
+        """Adapt plan based on tool observations and test failures."""
         version = "react_observe_v1"
         system = (PROMPTS / f"{version}.txt").read_text(encoding="utf-8").strip()
         system_hash = sha256(system.encode("utf-8")).hexdigest()
@@ -328,6 +345,7 @@ class OllamaInterpreter:
     def _complete_chat(self, messages: list[dict[str, str]], timeout: float, *,
                        purpose: str, prompt_hash: str | None = None,
                        prompt_version: str | None = None, steps: bool = False) -> ModelResult:
+        """Send messages to Ollama and return structured result."""
         generation = self.settings.generation_for(purpose)
         result = _generation(self.settings, "/api/chat", timeout, {
             "model": self.settings.model,
@@ -355,6 +373,7 @@ class OllamaInterpreter:
         )
 
     def _cached_token_count(self, value: str, timeout: float, audit: dict) -> int:
+        """Return cached or measured token count for value."""
         # This cache belongs to one model client and contains digests and counts only.
         key = sha256(value.encode("utf-8")).digest()
         with self._token_count_lock:
@@ -381,12 +400,14 @@ class OllamaInterpreter:
         deadline = monotonic() + timeout
 
         def time_remaining():
+            """Give each model operation the time left in the same turn deadline."""
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise ModelError("TIMEOUT", "The turn timed out.")
             return remaining
 
         def measure(value):
+            """Measure prompt tokens with the remaining time, using the cache if enabled."""
             remaining = time_remaining()
             if self.settings.token_count_cache:
                 return self._cached_token_count(value, remaining, audit)

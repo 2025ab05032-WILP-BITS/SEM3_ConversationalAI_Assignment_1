@@ -25,14 +25,17 @@ class ScriptedInterpreter:
     prompt_hash = "memory-test"
 
     def __init__(self, *outputs):
+        # Queue the model responses needed by the memory scenarios.
         self.outputs = iter(outputs)
 
     def complete(self, text, *, repair_code, timeout):
+        # Return the next scripted plan along with fixed token usage.
         return ModelResult(next(self.outputs), input_tokens=20, output_tokens=10)
 
 
 class MemoryStoreTests(unittest.TestCase):
     def setUp(self):
+        # Seed a temporary database for the memory store tests.
         root = Path(__file__).resolve().parents[1] / "runtime"
         root.mkdir(exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix="task4-test-", dir=root)
@@ -45,9 +48,11 @@ class MemoryStoreTests(unittest.TestCase):
         self.addCleanup(context.__exit__, None, None, None)
 
     def memory(self, customer="C001", session="session-a"):
+        # Open memory for the requested customer and session against the fixture database.
         return MemoryStore(self.connection, customer, session)
 
     def test_preference_requires_consent_and_can_be_replaced(self):
+        # Check that a proposed preference needs consent and can later be replaced with a new approved value.
         memory = self.memory()
         memory.propose_preference("preferred_area", "NORTH", DAY)
         self.assertIsNone(memory.get_preference("preferred_area"))
@@ -62,12 +67,14 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(memory.get_preference("preferred_area"), "EAST")
 
     def test_declined_preference_is_not_saved(self):
+        # Verify that declining the proposal leaves no saved preference.
         memory = self.memory()
         memory.propose_preference("reply_style", "BRIEF", DAY)
         memory.decline_pending()
         self.assertIsNone(memory.get_preference("reply_style"))
 
     def test_forget_removes_preference_everywhere_for_customer(self):
+        # Verify that forgetting clears the stored preference and related context for the customer.
         memory = self.memory()
         memory.propose_preference("preferred_area", "NORTH", DAY)
         memory.approve_pending()
@@ -75,6 +82,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(memory.get_preference("preferred_area"))
 
     def test_preferences_are_separated_by_customer(self):
+        # Check that a preference saved for one account is absent from the other account.
         c001 = self.memory("C001", "session-a")
         c002 = self.memory("C002", "session-b")
         c001.propose_preference("preferred_area", "NORTH", DAY)
@@ -84,6 +92,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(c002.get_preference("preferred_area"))
 
     def test_short_history_supports_recency_and_relevance_policies(self):
+        # Check that the same conversation yields different retained turns under recency and relevance.
         memory = self.memory()
         memory.record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
         memory.record_turn(2, DAY, "outage", ("OUTAGE_ACTIVE",))
@@ -102,6 +111,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["turn_index"] for row in relevance], [2, 3])
 
     def test_comparison_rejects_later_duplicate_and_measures_each_window(self):
+        # Check that a later duplicate cannot substitute for the first service and that each window is measured separately.
         session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         sequence = ("bill_lookup", "outage", "outage", "outage", "bill_lookup", "outage")
@@ -129,6 +139,7 @@ class MemoryStoreTests(unittest.TestCase):
                 self.assertEqual(json.loads(payload["prompt"]), window.entries)
 
     def test_relevance_can_retain_an_early_outage_that_recency_evicts(self):
+        # Check that relevance retains an early outage that falls out of the recency window.
         session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "outage")
@@ -142,6 +153,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["turn_index"] for row in windows["relevance"].omitted], [2])
 
     def test_comparison_and_account_history_are_session_and_customer_scoped(self):
+        # Verify that the history comparison and account view isolate turns by customer and session.
         session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         self.memory(session=session.session_id).record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
         self.memory(session="same-customer").record_turn(2, DAY, "outage", ("OUTAGE_ACTIVE",))
@@ -154,6 +166,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([row["summary_code"] for row in session.account_view().history], ["bill_lookup"])
 
     def test_recall_evaluation_works_with_sqlite_closed(self):
+        # Verify that recall evaluation uses retained data after the database connection closes.
         session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "outage", ("OUTAGE_ACTIVE",))
@@ -162,6 +175,7 @@ class MemoryStoreTests(unittest.TestCase):
 
         @contextmanager
         def track_connection(path):
+            # Capture the database connection so the test can check that recall evaluation closes it.
             with open_db(path) as connection:
                 connections.append(connection)
                 yield connection
@@ -188,6 +202,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertIsNone(relevance["token_count_error"])
 
     def test_recall_requires_all_turns_before_the_first_retained_service(self):
+        # Check that first-service recall only succeeds when the earlier turns establish that it came first.
         session = CustomerSession(self.db, self.folder, "C001", DAY, failure_rate=0.0)
         memory = self.memory(session=session.session_id)
         memory.record_turn(1, DAY, "conversation")
@@ -203,6 +218,7 @@ class MemoryStoreTests(unittest.TestCase):
 
 class MemoryAgentTests(unittest.TestCase):
     def setUp(self):
+        # Seed the database used by the agent memory tests.
         root = Path(__file__).resolve().parents[1] / "runtime"
         root.mkdir(exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix="task4-agent-", dir=root)
@@ -215,6 +231,7 @@ class MemoryAgentTests(unittest.TestCase):
         self.addCleanup(context.__exit__, None, None, None)
 
     def agent(self):
+        # Build an agent for the selected session and audit stream using a fixed unsupported plan.
         import io
         return Agent(
             self.connection, "C001", DAY,
@@ -224,6 +241,7 @@ class MemoryAgentTests(unittest.TestCase):
         )
 
     def test_live_first_service_uses_the_retained_recency_window(self):
+        # Verify that first-service recall succeeds only while the relevant turn remains in the recency window.
         agent = self.agent()
         bill = Intent(IntentKind.BILL)
         outage = Intent(IntentKind.OUTAGE, area="NORTH")
@@ -238,6 +256,7 @@ class MemoryAgentTests(unittest.TestCase):
         self.assertEqual(agent.turn(FIRST_SERVICE_QUESTION).outcomes, ("MEMORY_UNKNOWN",))
 
     def test_live_short_term_recall_ignores_other_sessions(self):
+        # Check that another session's turns are unavailable to short-term recall while account-level recall can use them.
         agent = self.agent()
         prior = MemoryStore(self.connection, "C001", "prior-session")
         prior.record_turn(1, DAY, "bill_lookup", ("BILL_FOUND",))
@@ -246,6 +265,7 @@ class MemoryAgentTests(unittest.TestCase):
         self.assertIn("bill lookup", agent.turn("What was my last service request?").text)
 
     def test_agent_memory_recall_and_delete(self):
+        # Walk through saving, recalling, and forgetting a preference while keeping the operational summary.
         agent = self.agent()
         proposed = agent.turn("Remember North as preferred area")
         self.assertEqual(proposed.outcomes, ("MEMORY_CONSENT_REQUIRED",))
@@ -265,6 +285,7 @@ class MemoryAgentTests(unittest.TestCase):
         self.assertIn("Operational history contains", recall.text)
 
     def test_preference_proposal_and_value_never_enter_audit_log(self):
+        # Check that the audit omits the preference proposal and its value even while consent is pending.
         import io
         output = io.StringIO()
         agent = Agent(self.connection, "C001", DAY,
@@ -278,6 +299,7 @@ class MemoryAgentTests(unittest.TestCase):
 
 class PromptTrimmingTests(unittest.TestCase):
     def test_model_prompt_contains_and_accounts_for_all_context_parts(self):
+        # Check that the prompt sent to the model includes each context part and reports its token use.
         interpreter = OllamaInterpreter(ModelSettings())
         context = {
             "history": [{"turn_index": 2, "summary_code": "outage", "outcomes": ["OUTAGE_ACTIVE"]}],
@@ -303,6 +325,7 @@ class PromptTrimmingTests(unittest.TestCase):
         self.assertEqual(result.input_tokens, 300)
 
     def test_overflow_trims_old_history_before_tools_and_protects_current_turn_and_preferences(self):
+        # Verify that trimming evicts old history before tools and keeps the current turn and saved preferences.
         token_counter = lambda text: (len(text.encode("utf-8")) + 3) // 4
         parts = {
             "system_rules": "protect account scope and confirmation rules" * 3,

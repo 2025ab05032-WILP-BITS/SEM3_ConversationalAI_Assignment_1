@@ -28,10 +28,12 @@ SAMPLE = "The customer is checking electricity service in a synthetic example. "
 
 
 def timed_samples(settings, audit):
+    """Measure model latency across different input and output sizes and audit each sample."""
     wide = replace(settings, context_tokens=max(settings.context_tokens, 9216), reply_tokens=64)
     model = OllamaInterpreter(wide)
 
     def count(value):
+        """Measure tokens with the expanded context settings used by the latency samples."""
         return measure_prompt_tokens(wide, value, on_llm_call=lambda event: audit.emit("llm_call", **event),
                                      prompt_hash=model.prompt_hash)
 
@@ -56,6 +58,7 @@ def timed_samples(settings, audit):
 
 
 def live_stress(settings, parts, areas, audit):
+    """Check how each live trimming policy affects prompt fit, protected context, and plan correctness."""
     probe = OllamaInterpreter(settings)
     system_tokens = measure_prompt_tokens(
         settings, probe.system, on_llm_call=lambda event: audit.emit("llm_call", **event), prompt_hash=probe.prompt_hash,
@@ -96,6 +99,7 @@ def live_stress(settings, parts, areas, audit):
 
 
 def budget_split(paths, output, skipped):
+    """Write recorded token counts by prompt part along with evictions and observed p95 values."""
     events = [(path.name, row) for path in paths for row in read_audit(path)
               if row["event"] == "model_end" and row.get("prompt_parts")]
     lines = ["# Task 4 live prompt budget split", ""]
@@ -116,6 +120,7 @@ def budget_split(paths, output, skipped):
 
 
 def main(argv=None):
+    """Run the context experiments and write the deterministic and available live results."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--base-url", default=os.environ.get("OLLAMA_BASE_URL", DEFAULT_URL))

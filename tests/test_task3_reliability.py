@@ -32,6 +32,7 @@ OUTAGE_PLAN = ModelResult('{"intents":[{"kind":"outage_lookup","args":{"area":"N
 
 class Task3ReliabilityTests(unittest.TestCase):
     def setUp(self):
+        # Seed the test database and open a connection for the reliability scenarios.
         root = Path(__file__).resolve().parents[1] / "runtime"
         root.mkdir(exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix="task3-test-", dir=root)
@@ -45,6 +46,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.connection.row_factory = sqlite3.Row
 
     def test_reading_confirmation_can_resume_after_new_agent_instance(self):
+        # Check that another agent instance can find and complete a pending reading.
         pending = prepare_reading(
             self.connection, "C001", "M001", DAY, 1235, DAY,
         )
@@ -67,6 +69,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         )
 
     def test_receipt_is_visible_only_to_owner(self):
+        # Verify that only the account that submitted a reading can retrieve its receipt.
         pending = prepare_reading(
             self.connection, "C001", "M001", DAY, 1235, DAY,
         )
@@ -89,6 +92,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertEqual(get_reading_receipt(self.connection, "C001", receipt.operation_id), owned)
 
     def test_canceled_reading_cannot_be_resubmitted(self):
+        # Verify that cancellation prevents a previously prepared reading from being committed.
         pending = prepare_reading(self.connection, "C001", "M001", DAY, 1235, DAY)
         operation_id = pending.data.operation_id
         self.assertTrue(cancel_reading(self.connection, operation_id, customer_id="C001"))
@@ -98,9 +102,11 @@ class Task3ReliabilityTests(unittest.TestCase):
         ).fetchone())
 
     def test_circuit_opens_after_three_failures_and_blocks_until_probe(self):
+        # Check that three failed attempts open the circuit and block later attempts during cooldown.
         controller = ReliabilityController(self.connection)
 
         def fail():
+            # Simulate a backend that fails every attempt.
             raise sqlite3.OperationalError("planned failure")
 
         with patch("service_mate.reliability.time.sleep"):
@@ -123,10 +129,12 @@ class Task3ReliabilityTests(unittest.TestCase):
             controller.call("get_outage", lambda: "must not execute")
 
     def test_successful_retry_resets_circuit(self):
+        # Check that a successful retry clears earlier failures for the tool.
         controller = ReliabilityController(self.connection)
         attempts = {"count": 0}
 
         def succeeds_on_second_attempt():
+            # Fail once before returning the successful backend response.
             attempts["count"] += 1
             if attempts["count"] == 1:
                 raise sqlite3.OperationalError("first failure")
@@ -144,9 +152,11 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertEqual(row["consecutive_failures"], 0)
 
     def test_probe_after_31_seconds_can_close_circuit(self):
+        # Check that a successful probe after the cooldown closes the circuit.
         controller = ReliabilityController(self.connection)
 
         def fail():
+            # Force the failures that establish the open circuit before the recovery probe.
             raise sqlite3.OperationalError("planned failure")
 
         with patch("service_mate.reliability.time.sleep"):
@@ -173,6 +183,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertEqual(row["consecutive_failures"], 0)
 
     def run_chat(self, inputs, *options, plan=None):
+        # Run terminal chat with a scripted fault sequence and return its replies and audit events.
         self.connection.commit()
         audit_path = self.folder / "faults.jsonl"
         interpreter = Mock(prompt_hash="test-prompt")
@@ -192,6 +203,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         return replies, audit
 
     def test_seeded_failures_repeat_and_sample_about_twenty_percent(self):
+        # Compare equal seeds for repeatability and check that the sampled failure rate is close to 20 percent.
         first = FailureSimulator(rate=0.20, seed=34)
         second = FailureSimulator(rate=0.20, seed=34)
         attempts = [first.next_fault("get_bill") for _ in range(10_000)]
@@ -202,6 +214,7 @@ class Task3ReliabilityTests(unittest.TestCase):
             FailureSimulator(scripts=("get_bill=commit-timeout",))
 
     def test_cli_seeded_twenty_percent_mode_retries_a_bill(self):
+        # Check that the seeded CLI scenario retries a failed bill lookup and audits both attempts.
         with patch("service_mate.reliability.time.sleep") as delay:
             replies, audit = self.run_chat(
                 ("Show my bill.",), "--failure-rate", "--failure-seed", "1", plan=BILL_PLAN,
@@ -216,6 +229,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         )
 
     def test_failed_recovery_probe_reopens_the_circuit_and_blocks_immediately(self):
+        # Check that a failed probe reopens the circuit and that the next call is blocked without a backend attempt.
         audit = StringIO()
         agent = Agent(
             self.connection, "C001", DAY, Mock(complete=Mock(return_value=OUTAGE_PLAN)),
@@ -248,6 +262,7 @@ class Task3ReliabilityTests(unittest.TestCase):
         )
 
     def test_cli_reconciles_commit_then_timeout_without_resubmitting(self):
+        # Verify that a post-commit timeout is resolved using the existing receipt, with one database write.
         with (patch("service_mate.agent.submit_reading", wraps=submit_reading) as write,
               patch("service_mate.reliability.time.sleep") as delay):
             replies, audit = self.run_chat(
@@ -273,7 +288,9 @@ class Task3ReliabilityTests(unittest.TestCase):
         self.assertNotIn(operation_id, json.dumps(audit))
 
     def test_timeout_before_commit_retries_the_same_operation(self):
+        # Check that a timeout before commit retries the same operation after the receipt lookup finds nothing.
         def submit_after_timeout(*args):
+            # Raise a timeout on the first submission attempt and use the real write on the next.
             if write.call_count == 1:
                 raise TimeoutError("Timed out before commit.")
             return submit_reading(*args)

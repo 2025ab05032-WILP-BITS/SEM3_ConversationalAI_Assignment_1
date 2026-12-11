@@ -10,6 +10,7 @@ from ui.my_service import show as show_my_service
 
 
 def show() -> None:
+    """Open the selected developer view and initialize a demo customer session when needed."""
     database = st.session_state["demo_database"]
     if "customer_session" not in st.session_state:
         accounts = st.session_state["demo_accounts"]

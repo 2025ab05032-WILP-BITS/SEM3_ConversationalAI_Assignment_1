@@ -27,6 +27,7 @@ class Adaptation:
 
 
 def intent_payload(intent):
+    """Convert an intent into the payload sent to the model for replanning."""
     args = {}
     for key in ("bill_id", "period", "area", "reading_kwh", "reading_date", "meter_id", "claimed_units"):
         value = getattr(intent, key)
@@ -45,6 +46,7 @@ def intent_payload(intent):
 
 
 def validate_adaptation(content, text, areas, original, next_index):
+    """Check that a model adaptation preserves valid dependencies, grounded values, and write permissions."""
     if len(content) > 16000:
         raise PlanError("OUTPUT_TOO_LONG")
     try:

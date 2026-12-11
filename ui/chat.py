@@ -24,6 +24,7 @@ WARNINGS = {
 
 
 def sync_privacy_widgets(session: CustomerSession) -> None:
+    """Clear widgets that could still hold a previous session's preferences or outdated values."""
     revision = (session.session_id, session.transcript_revision)
     if st.session_state.get("chat_privacy_revision") != revision:
         st.session_state.pop("chat_edit", None)
@@ -33,8 +34,10 @@ def sync_privacy_widgets(session: CustomerSession) -> None:
 
 def send(session: CustomerSession, text: str, plan: tuple[Intent, ...] | None = None, *,
          approval: str | None = None, force_model: bool = False) -> Reply:
+    """Run a customer turn and show model or tool progress while it completes."""
     with st.status("ServiceMate is working…", expanded=False) as status:
         def progress(event, fields):
+            """Translate session events into updates for the Streamlit status widget."""
             if event == "model_start":
                 status.update(label=f"Interpreting request with Ollama ({session.settings.model})…")
             elif event == "tool_attempt" and fields["status"] == "FAILED":
@@ -55,12 +58,14 @@ def send(session: CustomerSession, text: str, plan: tuple[Intent, ...] | None = 
 
 
 def _rupees(paise: int) -> str:
+    """Format a paise amount as rupees for display in the chat."""
     rupees, fraction = divmod(abs(paise), 100)
     sign = "−" if paise < 0 else ""
     return f"{sign}₹{rupees:,}.{fraction:02d}"
 
 
 def _bill_card(data: Bill, detailed: bool) -> None:
+    """Render the bill summary and show the charge breakdown when requested and available."""
     with st.container(border=True):
         st.markdown(f"**Bill {data.bill_id}**")
         amount, due, status = st.columns(3)
@@ -79,6 +84,7 @@ def _bill_card(data: Bill, detailed: bool) -> None:
 
 
 def render_reply(reply: Reply, *, detailed: bool = False) -> None:
+    """Show a reply using the appropriate cards, warnings, and text for its service outcomes."""
     if not reply.steps:
         if WARNINGS.intersection(reply.outcomes):
             st.warning(reply.text)
@@ -108,6 +114,7 @@ def render_reply(reply: Reply, *, detailed: bool = False) -> None:
 
 
 def _render_model_tokens(model_tokens: tuple[tuple[int | None, int | None], ...] | None, model: str) -> None:
+    """Show model usage or indicate that the request was handled directly."""
     if model_tokens is None:
         st.caption("Model token usage unavailable")
     elif not model_tokens:
@@ -122,6 +129,7 @@ def _render_model_tokens(model_tokens: tuple[tuple[int | None, int | None], ...]
 
 
 def approval_panel(session: CustomerSession, account: AccountView, *, prefix: str) -> None:
+    """Show the actions available for the item currently waiting for customer approval."""
     if account.approval_target is None:
         return
     with st.container(border=True):
@@ -163,6 +171,7 @@ def approval_panel(session: CustomerSession, account: AccountView, *, prefix: st
 
 
 def _guided_request(session: CustomerSession, force_model: bool) -> None:
+    """Collect structured inputs for a guided bill, outage, or reading request."""
     action = st.session_state.get("chat_action")
     if action == "Check bill":
         with st.form("bill_lookup"):
@@ -251,6 +260,7 @@ def _guided_request(session: CustomerSession, force_model: bool) -> None:
 
 
 def show() -> None:
+    """Render the developer chat, including guided requests, approval controls, and the transcript."""
     session = st.session_state["customer_session"]
     account = session.account_view()
     sync_privacy_widgets(session)

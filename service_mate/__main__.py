@@ -15,6 +15,7 @@ from .tools import get_bill, get_outage
 
 
 def _parser() -> argparse.ArgumentParser:
+    """Build and return the top-level argument parser with all subcommands."""
     parser = argparse.ArgumentParser(description="ServiceMate V34 electricity customer service.")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -55,6 +56,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Parse command-line arguments and dispatch to the appropriate subcommand handler."""
     args = _parser().parse_args(argv)
     try:
         if args.command == "init":

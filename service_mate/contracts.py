@@ -89,6 +89,7 @@ def parse_date(value: str) -> date:
 
 
 def parse_period(value: str) -> str:
+    """Accept only real calendar months written in YYYY-MM format."""
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", value):
         raise ValueError("Expected a billing period in YYYY-MM format.")
     parse_date(value + "-01")
@@ -96,6 +97,7 @@ def parse_period(value: str) -> str:
 
 
 def normalize_code(value: str) -> str:
+    """Standardize and validate identifiers used by the service."""
     code = value.strip().upper()
     if not re.fullmatch(r"[A-Z0-9_]{1,40}", code):
         raise ValueError("Expected a short ID containing letters, numbers, or underscores.")

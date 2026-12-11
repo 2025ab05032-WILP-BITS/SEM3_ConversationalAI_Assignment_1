@@ -22,6 +22,7 @@ ISSUE = "My November bill looks wrong. You missed 42 units."
 
 class BillReviewTests(unittest.TestCase):
     def setUp(self):
+        # Import a fresh billing snapshot and open a review conversation for each test.
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -30,14 +31,17 @@ class BillReviewTests(unittest.TestCase):
         self.conversation = self.new_conversation()
 
     def new_conversation(self, customer=DEMO_ACCOUNT, day=DEMO_DATE):
+        # Open a review session against the same snapshot for the specified customer.
         return BillReviewConversation(self.database, customer, day, self.root / "audit")
 
     def file_review(self):
+        # Complete the missing-usage flow and return the filing reply.
         self.conversation.turn(ISSUE)
         self.conversation.turn("It’s the amount missing.")
         return self.conversation.turn("Yes, please.")
 
     def test_missing_usage_needs_clarification_and_affirmative_confirmation(self):
+        # Require the customer to distinguish missing usage from a meter reading and approve the completed draft.
         self.assertIn("reading shown on your meter", self.conversation.turn(ISSUE))
         self.assertIn("amount missing", self.conversation.turn("Yes, please."))
         self.assertIn("Should I submit it?", self.conversation.turn("It's the amount missing."))
@@ -53,6 +57,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertNotIn(DEMO_ACCOUNT, log)
 
     def test_lookup_after_new_session_and_idempotent_resubmission(self):
+        # Check that a saved review can be found in a fresh session and submitting it again reuses the reference.
         self.assertIn("BR-1042", self.file_review())
         self.conversation = self.new_conversation(day=DEMO_DATE + timedelta(days=1))
         self.assertEqual(self.conversation.turn("Any update on that request?"),
@@ -62,6 +67,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("still open for review", self.conversation.turn("Check BR-1042."))
 
     def test_canceled_meter_reading_and_other_accounts_do_not_file(self):
+        # Check that canceled drafts, meter readings, and requests from another account produce no review.
         self.conversation.turn(ISSUE)
         self.assertIn("How many kWh are missing?",
                       self.conversation.turn("It's the reading shown on my meter."))
@@ -77,12 +83,14 @@ class BillReviewTests(unittest.TestCase):
         self.assertEqual(separate.store.recent(), [])
 
     def test_missing_bill_does_not_create_a_review(self):
+        # Check that an unknown bill leaves no draft to confirm or request to open.
         reply = self.conversation.turn("My bill for 2026-10 is missing 42 units.")
         self.assertIn("couldn’t find that bill", reply)
         self.assertIn("no review waiting", self.conversation.turn("Yes, please."))
         self.assertEqual(self.conversation.store.recent(), [])
 
     def test_user_chat_uses_one_transcript_for_reviews_and_meter_readings(self):
+        # Exercise reviews and meter-reading commands through the same customer transcript and approval flow.
         service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         chat = UserConversation(service)
         self.assertIn("Reply exactly yes or no", chat.turn("Submit reading 5500"))
@@ -98,6 +106,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertEqual(len(chat.messages), 7)
 
     def test_typed_review_and_preference_question_use_ollama_with_the_switch_on(self):
+        # Check that typed follow-ups reach Ollama with the active review context when model handling is enabled.
         service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, settings=ModelSettings(prompt="v4"), failure_rate=0.0)
         routes = ("bill_review", "preference_recall", "bill_review")
         responses = [
@@ -132,6 +141,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("waiting for the missing kWh", messages[1][0]["content"])
 
     def test_typed_preference_recall_survives_model_failure_and_keeps_the_review(self):
+        # Check that preference recall can recover from a model error while a review draft stays open.
         service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         with patch("service_mate.llm.urlopen", side_effect=TimeoutError) as provider:
             service.turn(ISSUE)
@@ -147,6 +157,7 @@ class BillReviewTests(unittest.TestCase):
             provider.assert_called_once()
 
     def test_general_correction_edit_status_and_cancellation(self):
+        # Walk through editing, canceling, filing, and checking the status of a general bill correction.
         service = CustomerSession(self.database, self.root / "audit", DEMO_ACCOUNT, failure_rate=0.0)
         chat = UserConversation(service)
         self.assertIn("2026-11", chat.turn("Show my November bill."))
@@ -168,7 +179,9 @@ class BillReviewTests(unittest.TestCase):
         self.assertIn("being reviewed", chat.turn("Any update on that request?"))
 
     def test_offline_cli_uses_bill_context_and_persists_the_edited_usage(self):
+        # Check that the offline terminal remembers the bill and files the corrected usage in the ledger.
         def run(messages):
+            # Run one offline CLI session with scripted input and collect its reply events.
             output = StringIO()
             inputs = StringIO("\n".join(json.dumps({"text": text}) for text in messages) + "\n")
             args = ["chat", "--offline", "--io", "jsonl", "--db", str(self.database),
@@ -190,6 +203,7 @@ class BillReviewTests(unittest.TestCase):
         self.assertEqual(review.missing_kwh, 45)
 
     def test_review_migration_preserves_reference_and_status(self):
+        # Check that a migrated legacy review is still visible under its original reference and status.
         legacy = self.database.with_name("billing-bill-reviews.sqlite")
         with open_db(self.database) as connection:
             bill_id = connection.execute("SELECT bill_id FROM bills WHERE customer_id = ?",

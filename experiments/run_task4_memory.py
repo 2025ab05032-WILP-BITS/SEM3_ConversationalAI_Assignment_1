@@ -31,10 +31,12 @@ def p04_steps():
 
 
 def latest_area(entries, preferred):
+    """Use the most recent retained area, falling back to the approved preference."""
     return next((row["slots"]["area"] for row in reversed(entries) if row.get("slots", {}).get("area")), preferred)
 
 
 def evaluate(memory, areas, case_id, settings, model, audit):
+    """Compare first-service recall and token use across history policies and window sizes."""
     full = memory.short_history(policy="full")
     preferred = memory.get_preference("preferred_area")
     expected_first, expected_area, expected_last = {
@@ -50,6 +52,7 @@ def evaluate(memory, areas, case_id, settings, model, audit):
         live_area_match, actual_tokens, error = None, None, None
         if model is not None:
             def log(event):
+                """Write the model event for the current memory comparison to the audit log."""
                 audit.emit("llm_call", **event)
             try:
                 actual_tokens = measure_prompt_tokens(settings, json.dumps(history, ensure_ascii=False, separators=(",", ":")),
@@ -76,6 +79,7 @@ def evaluate(memory, areas, case_id, settings, model, audit):
 
 
 def main(argv=None):
+    """Run the selected memory cases and write their recall comparison evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--base-url", default=os.environ.get("OLLAMA_BASE_URL", DEFAULT_URL))

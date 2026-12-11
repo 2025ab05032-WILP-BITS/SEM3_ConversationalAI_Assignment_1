@@ -30,10 +30,12 @@ DEMO_ACCOUNT = "2453076000"
 
 
 def runtime_root() -> Path:
+    """Return the resolved path to the Streamlit runtime directory."""
     return Path(os.environ.get("SERVICEMATE_UI_RUNTIME", ROOT / "runtime" / "streamlit")).resolve()
 
 
 def import_snapshot(database: Path) -> None:
+    """Import the November 2026 billing snapshot CSV into the given database file."""
     import_billing(
         database, ROOT / "data" / "Sample_billing_data_45.csv", csv_input=True,
         service_data=ROOT / "data" / "service_areas_outages.json",
@@ -43,6 +45,7 @@ def import_snapshot(database: Path) -> None:
 
 
 def demo_accounts(database: Path) -> list[str]:
+    """Return all customer IDs from the database in sorted order."""
     with open_db(database) as connection:
         return [row["customer_id"] for row in connection.execute(
             "SELECT customer_id FROM customers ORDER BY customer_id"
@@ -61,6 +64,7 @@ class AccountView:
 
     @property
     def approval_target(self) -> str | None:
+        """Return the operation ID or preference key awaiting customer approval, or None."""
         if self.reading is not None:
             return self.reading["operation_id"]
         if self.preference_proposal is not None:
@@ -69,6 +73,7 @@ class AccountView:
 
 
 def _latest_reading_approval(connection: sqlite3.Connection, customer: str, day: date) -> dict | None:
+    """Return the most recent pending reading that has no validation problem, or None."""
     return next((dict(row) for row in pending_readings(connection, customer)
                  if reading_problem(connection, customer, row["meter_id"], day,
                                     date.fromisoformat(row["reading_date"]), row["value_kwh"]) is None), None)
@@ -83,12 +88,14 @@ class ChatTurn:
 
 class TurnAudit(AuditLog):
     def __init__(self, stream, session_id, callback):
+        """Initialise the audit log with an optional progress callback."""
         super().__init__(stream, session_id)
         self.callback = callback
         self.model_tokens: list[tuple[int | None, int | None]] = []
         self.preference_replaced = False
 
     def emit(self, event, *, turn_index=None, **fields):
+        """Emit an audit event and track preference replacements, model token usage, and progress callbacks."""
         super().emit(event, turn_index=turn_index, **fields)
         if event == "decision" and fields.get("code") == "MEMORY_REPLACED":
             self.preference_replaced = True
@@ -129,17 +136,21 @@ class CustomerSession:
     _logged_failure_rate: float | None = field(default=None, init=False)
 
     def __post_init__(self):
+        """Initialise the failure simulator after the dataclass fields are set."""
         self._failures = FailureSimulator(self.failure_rate, self.failure_seed, self.scripts)
 
     def set_failure_simulation(self, enabled: bool) -> None:
+        """Enable or disable backend failure simulation at the default 20% rate."""
         self.failure_rate = DEFAULT_FAILURE_RATE if enabled else 0.0
         self._failures.rate = self.failure_rate
 
     @property
     def log(self) -> Path:
+        """Return the path to this session's audit JSONL log file."""
         return self.log_dir / f"{self.session_id}.jsonl"
 
     def _invalidate_preference_context(self):
+        """Clear the transcript and all in-flight preference state after a privacy change."""
         self.transcript.clear()
         self._preference_proposal = None
         self._pending = None
@@ -148,6 +159,7 @@ class CustomerSession:
         self.transcript_revision += 1
 
     def _sync_preferences(self, connection):
+        """Invalidate the preference context if the privacy revision has changed in the database."""
         memory = MemoryStore(connection, self.account, self.session_id)
         revision = memory.privacy_revision()
         if self._privacy_revision is not None and revision != self._privacy_revision:
@@ -155,6 +167,7 @@ class CustomerSession:
         self._privacy_revision = revision
 
     def account_view(self) -> AccountView:
+        """Build and return a snapshot of the customer's current account state from the database."""
         with open_db(self.database) as connection:
             self._sync_preferences(connection)
             reading = _latest_reading_approval(connection, self.account, self.day)
@@ -188,6 +201,7 @@ class CustomerSession:
         direct_bills: bool = False,
         on_event: Callable[[str, dict], None] | None = None,
     ) -> Reply:
+        """Process one conversational turn and return the agent's reply, updating session state."""
         with write_database(self.database) as (connection, _), open_log(self.log) as stream:
             connection.commit()
             self._sync_preferences(connection)
@@ -263,15 +277,18 @@ class UserConversation:
     _transcript_revision: int = field(default=0, init=False)
 
     def synchronize_transcript(self):
+        """Clear the user transcript when the service signals that stored preferences changed."""
         if self._transcript_revision != self.service.transcript_revision:
             self.messages.clear()
             self._transcript_revision = self.service.transcript_revision
 
     @property
     def review(self) -> BillReviewFlow:
+        """Expose the session's bill review flow to the user view."""
         return self.service.reviews
 
     def turn(self, text: str, *, approval: str | None = None) -> str:
+        """Route a user chat message through CustomerSession.turn and record the customer-facing exchange."""
         try:
             command = text
             if approval is not None:
@@ -295,6 +312,7 @@ class UserConversation:
 
 
 def load_rows(path: Path) -> list[dict]:
+    """Load valid JSON objects from a trace file for the evidence views."""
     if not path.is_file():
         return []
     with path.open(encoding="utf-8-sig") as stream:
@@ -310,6 +328,7 @@ def load_rows(path: Path) -> list[dict]:
 
 
 def circuit_rows(database: Path) -> list[dict]:
+    """Read the current state of each tool circuit for the developer views."""
     with open_db(database) as connection:
         return [dict(row) for row in connection.execute(
             "SELECT tool_name, state, consecutive_failures, opened_at FROM tool_circuits ORDER BY tool_name"
@@ -317,6 +336,7 @@ def circuit_rows(database: Path) -> list[dict]:
 
 
 def reading_counts(database: Path) -> tuple[int, int]:
+    """Count submitted readings and saved service episodes for the demo."""
     with open_db(database) as connection:
         readings = connection.execute("SELECT count(*) FROM readings WHERE operation_id IS NOT NULL").fetchone()[0]
         episodes = connection.execute("SELECT count(*) FROM service_episodes").fetchone()[0]
@@ -330,9 +350,11 @@ class HistoryWindow:
 
     @property
     def first_service(self) -> str | None:
+        """Recall the first service from the turns retained by this history policy."""
         return recall_first_service(self.entries)
 
     def input_tokens(self, settings: ModelSettings, on_llm_call=None) -> int:
+        """Measure the model tokens needed to send this history window as JSON."""
         if not self.entries:
             return 0
         payload = json.dumps(self.entries, ensure_ascii=False, separators=(",", ":"))
@@ -358,6 +380,7 @@ def compare_history(session: CustomerSession, limit: int) -> dict[str, HistoryWi
 def measure_history(session: CustomerSession, limit: int, windows: dict[str, HistoryWindow], on_llm_call=None) -> list[dict]:
     """Measure each detached window and produce records for display and JSONL logging."""
     def safe_entries(entries):
+        """Keep slot names in the history comparison while omitting their values."""
         return [{**{key: value for key, value in row.items() if key != "slots"},
                  "slot_keys": sorted(row.get("slots", {}))} for row in entries]
 

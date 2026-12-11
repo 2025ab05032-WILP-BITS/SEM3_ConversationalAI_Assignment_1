@@ -115,6 +115,7 @@ class DatabaseError(RuntimeError):
 
 
 def _seed_value(field: str, value: object) -> str | int:
+    """Validate and normalize a seed value according to the target database field."""
     if field in ("amount_paise", "value_kwh"):
         maximum = 999999 if field == "value_kwh" else 2**63 - 1
         if type(value) is not int or not 0 <= value <= maximum:
@@ -134,6 +135,7 @@ def _seed_value(field: str, value: object) -> str | int:
 def load_seed(
     path: Path, *, fields_by_table: dict[str, tuple[str, ...]] = SEED_FIELDS,
 ) -> dict[str, list[tuple[str | int, ...]]]:
+    """Read the JSON fixture and validate its records against the expected table fields."""
     with path.open(encoding="utf-8") as source:
         data = json.load(source)
     if not isinstance(data, dict) or set(data) != set(fields_by_table):
@@ -156,6 +158,7 @@ def load_seed(
 
 @contextmanager
 def _connection(path: Path, *, read_only: bool):
+    """Open a configured SQLite connection and close it when the caller is done."""
     database = path.resolve()
     connect_path = database.as_uri() + "?mode=ro" if read_only else str(database)
     connection = sqlite3.connect(connect_path, uri=read_only, timeout=BUSY_TIMEOUT_MS / 1000)
@@ -168,6 +171,7 @@ def _connection(path: Path, *, read_only: bool):
 
 
 def _migrate_bill_reviews(connection: sqlite3.Connection, path: Path) -> None:
+    """Bring review requests from the legacy sidecar into the main billing database."""
     legacy = path.with_name(f"{path.stem}-bill-reviews.sqlite")
     if not legacy.is_file():
         return
@@ -191,6 +195,7 @@ def _migrate_bill_reviews(connection: sqlite3.Connection, path: Path) -> None:
 
 
 def _prepare_schema(connection: sqlite3.Connection, path: Path) -> bool:
+    """Create or upgrade the SQLite schema and report whether the database was uninitialized."""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
         return False

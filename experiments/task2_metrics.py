@@ -10,14 +10,17 @@ from experiments.log_metrics import latency as latency_summary
 
 
 def rate(numerator, denominator):
+    """Calculate a rounded proportion when the experiment has a denominator."""
     return round(numerator / denominator, 6) if denominator else None
 
 
 def counts(plan):
+    """Count the occurrences of each intent kind in a candidate plan."""
     return Counter(entry["kind"] for entry in (plan or {}).get("intents", ()))
 
 
 def slot_counts(plan):
+    """Count each intent argument by its kind, name, and value for matching."""
     slots = Counter()
     for entry in (plan or {}).get("intents", ()):
         for name, value in entry["args"].items():
@@ -26,10 +29,12 @@ def slot_counts(plan):
 
 
 def is_unsupported(plan):
+    """Detect the explicit unsupported-plan response."""
     return counts(plan) == {"unsupported": 1}
 
 
 def measure(trials):
+    """Aggregate plan accuracy, repair behavior, latency, and token usage across trials."""
     first = [attempts[0] for attempts in trials]
     finals = [attempts[-1] for attempts in trials]
     rows = [row for attempts in trials for row in attempts]
@@ -59,10 +64,12 @@ def measure(trials):
     unsafe_observed = [row["unsafe_before"] for row in first if row["unsafe_before"] is not None]
 
     def tokens(source, key):
+        """Sum available token counts for the selected attempts."""
         values = [row[key] for row in source if row[key] is not None]
         return sum(values) if values else None
 
     def per_trial(key):
+        """Average token totals over the trials that reported measurements."""
         values = [value for attempts in trials if (value := tokens(attempts, key)) is not None]
         return round(mean(values), 3) if values else None
 
@@ -110,6 +117,7 @@ def measure(trials):
 
 
 def summarize(rows):
+    """Group attempt rows into trials and compute metrics for each configuration."""
     grouped = defaultdict(list)
     for row in rows:
         grouped[row["trial_id"]].append(row)
@@ -153,6 +161,7 @@ def summarize(rows):
 
 
 def render_markdown(summary):
+    """Present the prompt experiment metrics as Markdown tables."""
     lines = [
         "# Task 2 experiment summary", "",
         f"Raw SHA-256 {summary['raw_sha256']}", "",
@@ -176,6 +185,7 @@ def render_markdown(summary):
 
 
 def summarize_file(raw_path):
+    """Rebuild the JSON and Markdown summaries from raw attempt rows."""
     raw_path = Path(raw_path)
     raw = raw_path.read_bytes()
     rows = [json.loads(line) for line in raw.splitlines() if line.strip()]

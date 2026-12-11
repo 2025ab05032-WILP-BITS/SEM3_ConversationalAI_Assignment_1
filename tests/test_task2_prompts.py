@@ -19,18 +19,21 @@ KNOWN_AREAS = frozenset({"NORTH", "EAST", "WEST", "SOUTH"})
 
 class Task2PromptTests(unittest.TestCase):
     def test_v1_and_v2_have_separate_prompt_hashes(self):
+        # Check that prompt revisions produce distinct hashes and include their intended output instructions.
         v1 = OllamaInterpreter(ModelSettings(prompt="v1", few_shot=False))
         v2 = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=False))
         self.assertNotEqual(v1.prompt_hash, v2.prompt_hash)
         self.assertIn("exactly one json object", v2.system.lower())
 
     def test_few_shot_changes_prompt_hash(self):
+        # Verify that including examples changes the prompt content and its audit hash.
         plain = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=False))
         few = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=True))
         self.assertNotEqual(plain.prompt_hash, few.prompt_hash)
         self.assertIn("Examples of inputs", few.system)
 
     def test_v3_few_shot_examples_match_reading_policy(self):
+        # Check that the current examples cover meter reading submission and the intended outage condition.
         v3 = OllamaInterpreter(ModelSettings(prompt="v3", few_shot=True))
         legacy = OllamaInterpreter(ModelSettings(prompt="v2", few_shot=True))
         self.assertIn('"kind": "reading_submit"', v3.system)
@@ -39,6 +42,7 @@ class Task2PromptTests(unittest.TestCase):
 
 
     def test_versioned_expectations_and_category_minimums(self):
+        # Validate case IDs, category coverage, and expected plans for each prompt version.
         cases = json.loads(CASES.read_text(encoding="utf-8"))
         minimums = {"normal": 8, "missing_detail": 8, "multi_request": 8, "out_of_scope": 6,
                     "reading": 4, "memory": 4, "bill_review": 4, "malformed_recovery": 4}
@@ -61,6 +65,7 @@ class Task2PromptTests(unittest.TestCase):
                     parse_plan(expected, case["input"], KNOWN_AREAS)
 
     def test_repair_uses_production_context_path_and_reproducible_summary(self):
+        # Verify that repairs use the production context path and that summaries can be reproduced from saved rows.
         cases = [case for case in json.loads(CASES.read_text(encoding="utf-8"))
                  if case["category"] == "malformed_recovery"]
         config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot", "timeout": 30,
@@ -78,6 +83,7 @@ class Task2PromptTests(unittest.TestCase):
                 calls = []
 
                 def fake_http(base_url, endpoint, timeout, payload):
+                    # Return separate responses for token measurements and the scripted plan attempts.
                     calls.append((endpoint, payload))
                     if endpoint == "/api/generate":
                         return {"prompt_eval_count": 9, "eval_count": 1}
@@ -121,12 +127,14 @@ class Task2PromptTests(unittest.TestCase):
             self.assertIn("malformed_recovery", raw.with_name("summary.md").read_text(encoding="utf-8"))
 
     def test_plain_retry_omits_the_error_code_and_none_uses_no_http(self):
+        # Compare the repair strategies to check that plain retry omits the rejection code and disabled repair skips the extra call.
         case = next(case for case in json.loads(CASES.read_text(encoding="utf-8"))
                     if case["category"] == "malformed_recovery")
         settings = ModelSettings(prompt="v5")
         config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot", "timeout": 30}
 
         def fake_http(base_url, endpoint, timeout, payload):
+            # Stub provider replies and inspect whether the chat payload includes repair guidance.
             if endpoint == "/api/generate":
                 return {"prompt_eval_count": 9}
             self.assertFalse(any("rejected" in message["content"] for message in payload["messages"]))
@@ -143,6 +151,7 @@ class Task2PromptTests(unittest.TestCase):
             request.assert_not_called()
 
     def test_timeout_does_not_trigger_plan_repair(self):
+        # Check that a provider timeout is terminal for the trial and does not start a repair.
         case = json.loads(CASES.read_text(encoding="utf-8"))[0]
         config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot",
                   "timeout": 30, "recovery": "repair_with_code"}
@@ -154,6 +163,7 @@ class Task2PromptTests(unittest.TestCase):
         self.assertEqual(row["llm_calls"][0]["status"], "TIMEOUT")
 
     def test_checks_are_validated_and_stripped_before_business_checks(self):
+        # Verify that self-check fields are validated and removed before the plan reaches business validation.
         checks = {"asks_count": 2, "conditions": [], "missing_details": ["area"]}
         plan = {"intents": [{"kind": "outage_lookup", "args": {}}]}
         content, matched = unpack_checks(json.dumps({"checks": checks, **plan}))
@@ -165,6 +175,7 @@ class Task2PromptTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "INVALID_CHECKS")
 
     def test_normal_and_multi_request_plans_parse(self):
+        # Parse both a standalone bill lookup and a plan with a bill lookup dependent on an outage.
         bill = '{"intents":[{"kind":"bill_lookup","args":{}}]}'
         condition = '{"intents":[{"kind":"outage_lookup","args":{"area":"NORTH"}},{"kind":"bill_lookup","args":{},"when":{"after":0,"condition":"outage_active"}}]}'
         bill_plan = parse_plan(bill, "Show my latest bill.", KNOWN_AREAS)
@@ -173,12 +184,14 @@ class Task2PromptTests(unittest.TestCase):
         self.assertEqual([intent.kind.value for intent in conditional], ["outage_lookup", "bill_lookup"])
 
     def test_boolean_reading_triggers_safe_rejection(self):
+        # Check that a JSON boolean cannot pass for a numeric meter reading.
         malformed = '{"intents":[{"kind":"reading_submit","args":{"reading_kwh":true}}]}'
         with self.assertRaises(PlanError) as error:
             parse_plan(malformed, "Submit reading 1235.", KNOWN_AREAS)
         self.assertEqual(error.exception.code, "INVALID_ARGUMENT")
 
     def test_duplicate_key_and_unexpected_key_trigger_repair_codes(self):
+        # Check that duplicate keys and unexpected fields produce the specific validation codes used for repair.
         duplicate = '{"intents":[],"intents":[]}'
         with self.assertRaises(PlanError) as error:
             parse_plan(duplicate, "Show my bill.", KNOWN_AREAS)

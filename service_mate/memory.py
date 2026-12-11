@@ -20,6 +20,7 @@ IMPORTANT_FAILURES = frozenset({"READING_SUBMIT_FAILED", "CIRCUIT_OPEN", "TOOL_U
 
 
 def estimate_tokens(value) -> int:
+    """Estimate token count for JSON-serialized value."""
     return ceil(len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) / 4)
 
 
@@ -35,6 +36,7 @@ def recall_first_service(entries: list[dict]) -> str | None:
 
 
 def retained_slot_sources(entries, areas, preferred_area):
+    """Build grounding map from preferences and conversation history."""
     sources = {"area": {}, "bill_id": {}, "period": {}}
     if preferred_area in areas:
         sources["area"][preferred_area] = "preference"
@@ -48,6 +50,7 @@ def retained_slot_sources(entries, areas, preferred_area):
 
 
 def _turn_data(row) -> dict:
+    """Extract turn record from database row."""
     return {
         "turn_index": row["turn_index"], "session_date": row["session_date"],
         "summary_code": row["summary_code"], "outcomes": row["outcomes"],
@@ -56,11 +59,13 @@ def _turn_data(row) -> dict:
 
 
 def _turn_kinds(row) -> set[str]:
+    """Extract intent kinds from turn record."""
     return set(row["slots"].get("intent_kinds", [])) or {SERVICE_INTENTS.get(row["summary_code"], "")}
 
 
 class MemoryStore:
     def __init__(self, connection: sqlite3.Connection, customer_id: str, session_id: str):
+        """Initialize memory store for customer session."""
         self.connection = connection
         self.customer_id = customer_id
         self.session_id = session_id
@@ -70,6 +75,7 @@ class MemoryStore:
 
     def record_turn(self, turn_index: int, session_date: date, summary: str,
                     outcomes: tuple[str, ...] = (), *, slots=None) -> None:
+        """Save turn to conversation history."""
         slots = slots or {}
         retained = {key: slots[key] for key in SLOT_FIELDS if key in slots}
         self.connection.execute(
@@ -82,6 +88,7 @@ class MemoryStore:
         self.connection.commit()
 
     def last_customer_service(self) -> str | None:
+        """Return most recent service from entire history."""
         row = self.connection.execute(
             """SELECT summary_code FROM conversation_turns
                WHERE customer_id = ? AND summary_code != 'conversation'
@@ -92,6 +99,7 @@ class MemoryStore:
 
     def short_history(self, limit: int | None = FIRST_SERVICE_WINDOW, policy: str = DEFAULT_HISTORY_POLICY,
                       current_intents=None) -> list[dict]:
+        """Retrieve session turns using specified ranking policy."""
         if policy not in HISTORY_POLICIES or (limit is not None and limit < 0):
             raise ValueError("Choose a supported memory policy and a nonnegative window.")
         # Use a bounded SQL read for the default path. Other policies inspect the session to rank or summarize.
@@ -123,31 +131,37 @@ class MemoryStore:
         return retained
 
     def preferences(self) -> dict[str, str]:
+        """Return all consented customer preferences."""
         return dict(self.connection.execute(
             """SELECT key, value FROM customer_preferences
                WHERE customer_id = ? AND consented = 1 ORDER BY key""", (self.customer_id,),
         ).fetchall())
 
     def privacy_revision(self) -> int:
+        """Return memory privacy audit revision number."""
         row = self.connection.execute("SELECT * FROM customers WHERE customer_id = ?", (self.customer_id,)).fetchone()
         return row["memory_revision"] if row is not None and "memory_revision" in row.keys() else 0
 
     def _advance_privacy_revision(self) -> None:
+        """Increment privacy audit revision on memory change."""
         self.connection.execute("UPDATE customers SET memory_revision = memory_revision + 1 WHERE customer_id = ?",
                                 (self.customer_id,))
 
     def get_preference(self, key: str) -> str | None:
+        """Return consented preference value or None."""
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
         return self.preferences().get(key)
 
     def propose_preference(self, key: str, value: str, session_date: date) -> str:
+        """Stage preference change awaiting user confirmation."""
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
         self.pending_preference = {"key": key, "value": value, "proposed_date": session_date.isoformat()}
         return value
 
     def approve_pending(self, key: str | None = None) -> str | None:
+        """Save the consented value for a pending preference and invalidate older cached context."""
         pending = self.pending_preference
         if pending is None or pending.get("operation") == "forget" or (key is not None and key != pending["key"]):
             return None
@@ -171,9 +185,11 @@ class MemoryStore:
         return value
 
     def decline_pending(self) -> None:
+        """Drop the in-memory proposal after the customer declines it."""
         self.pending_preference = None
 
     def _scrub_area(self, value: str | None) -> int:
+        """Remove the old preferred area from this customer's stored turn slots."""
         if value is None:
             return 0
         rows = self.connection.execute(
@@ -192,14 +208,17 @@ class MemoryStore:
         return len(edits)
 
     def forget_all(self) -> int:
+        """Remove all saved and pending preferences for this customer."""
         return self._forget(None)
 
     def forget_preference(self, key: str) -> int:
+        """Validate a preference key before removing its saved and pending values."""
         if key not in PREFERENCE_KEYS:
             raise ValueError("Unknown preference key.")
         return self._forget(key)
 
     def _forget(self, key: str | None) -> int:
+        """Delete the requested preferences and clear any stale area context tied to them."""
         where = "customer_id = ?" if key is None else "customer_id = ? AND key = ?"
         params = (self.customer_id,) if key is None else (self.customer_id, key)
         with self.connection:
@@ -214,6 +233,7 @@ class MemoryStore:
         return count
 
     def summary(self) -> str:
+        """List the customer's currently approved preferences in a reply."""
         preferences = self.preferences()
         if not preferences:
             return "I do not remember any approved preferences for you."
@@ -221,6 +241,7 @@ class MemoryStore:
         return "I remember these approved preferences: " + details + "."
 
     def operational_summary(self) -> str:
+        """Summarize the customer's service activity and receipts without including preference values."""
         count = self.connection.execute(
             "SELECT COUNT(*) FROM conversation_turns WHERE customer_id = ? AND summary_code != 'conversation'",
             (self.customer_id,),
@@ -293,6 +314,7 @@ class MemoryStore:
             candidates.append((item, matches, importance, row["conversation_turn_id"]))
 
         def rank(candidate):
+            """Score a candidate for the chosen retrieval policy using its position, date, or relevance."""
             item, matches, importance, ordinal = candidate
             if policy == "insertion":
                 return ordinal, item["date"]

@@ -94,6 +94,7 @@ def reading_problem(
     connection: sqlite3.Connection, customer_id: str, meter_id: str,
     session_date: date, reading_date: date, value_kwh: int,
 ) -> Outcome | None:
+    """Validate reading date and value, return error if invalid."""
     if not session_date - timedelta(days=7) <= reading_date <= session_date:
         return Outcome.READING_EXPIRED
     if type(value_kwh) is not int or not 0 <= value_kwh <= 999999:
@@ -110,6 +111,7 @@ def reading_problem(
 
 
 def pending_readings(connection: sqlite3.Connection, customer_id: str) -> list[sqlite3.Row]:
+    """Return awaiting-approval and approved readings for customer."""
     return connection.execute(
         """SELECT operation_id, meter_id, reading_date, value_kwh, state FROM reading_operations
            WHERE customer_id = ? AND state IN ('PENDING_APPROVAL', 'APPROVED')
@@ -127,6 +129,7 @@ def prepare_reading(
     *, revisit_existing: bool = False,
     read_existing_receipt: Callable[[str], ToolResult] | None = None,
 ) -> ToolResult:
+    """Validate and create pending reading operation."""
     customer = normalize_code(customer_id)
     row = connection.execute(
         "SELECT meter_id FROM meters WHERE customer_id = ?",
@@ -184,6 +187,7 @@ def prepare_reading(
 def submit_reading(
     connection: sqlite3.Connection, customer_id: str, operation_id: str, session_date: date,
 ) -> ToolResult:
+    """Finalize approved reading and create ledger entry."""
     customer = normalize_code(customer_id)
     # Serialize the final validation and the ledger write on the same SQLite snapshot.
     with connection:
@@ -230,6 +234,7 @@ def get_reading_receipt(
     customer_id: str,
     operation_id: str,
 ) -> ToolResult:
+    """Look up submitted reading receipt by operation ID."""
     customer = normalize_code(customer_id)
     receipt_id = operation_id.strip().lower()
     if not re.fullmatch(r"[0-9a-f]{32}", receipt_id):
@@ -257,6 +262,7 @@ def get_reading_receipt(
 def cancel_reading(
     connection: sqlite3.Connection, operation_id: str, *, customer_id: str,
 ) -> bool:
+    """Cancel approved or pending reading operation."""
     canceled = connection.execute(
         """UPDATE reading_operations SET state = 'CANCELED'
            WHERE operation_id = ? AND customer_id = ?

@@ -13,6 +13,7 @@ from service_mate.llm import DEFAULT_URL, ModelError, ModelSettings, OllamaInter
 
 
 def windows_hardware():
+    """Collect Windows hardware details when PowerShell can provide them."""
     expression = """
     $task5Cpu = Get-CimInstance Win32_Processor
     $task5Gpu = Get-CimInstance Win32_VideoController
@@ -31,6 +32,7 @@ def windows_hardware():
 
 
 def record(models, prompt, base_url, *, few_shot):
+    """Record the hardware, Ollama models, and prompt metadata needed to reproduce a run."""
     tags = _request(base_url, "/api/tags", timeout=10)["models"]
     installed = {entry["name"]: entry for entry in tags}
     hardware = windows_hardware() if platform.system() == "Windows" else {}
@@ -67,6 +69,7 @@ def record(models, prompt, base_url, *, few_shot):
 
 
 def main():
+    """Write an environment snapshot for the specified models and prompt version."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", nargs="+", default=["qwen2.5:3b", "llama3.2:3b"])
     parser.add_argument("--prompt", default="v5", choices=("v5", "v6"))

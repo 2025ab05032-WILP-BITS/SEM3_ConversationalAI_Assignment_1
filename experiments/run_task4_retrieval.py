@@ -21,12 +21,14 @@ POLICIES = ("ranked", "recency", "insertion")
 
 
 def item_key(item):
+    """Give a retrieved preference or dated event the key used in the expected-result fixture."""
     if item["kind"] == "preference":
         return item["key"]
     return f"{item['kind']}@{item['date']}"
 
 
 def evaluate(memory, queries, settings, live, audit):
+    """Score each retrieval policy against the labelled queries and optionally measure live token use."""
     from datetime import date
     for query in queries:
         date_at_query = date.fromisoformat(query["date"])
@@ -53,6 +55,7 @@ def evaluate(memory, queries, settings, live, audit):
 
 
 def main(argv=None):
+    """Prepare dated memory fixtures and record the results of the retrieval comparison."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--base-url", default=os.environ.get("OLLAMA_BASE_URL", DEFAULT_URL))

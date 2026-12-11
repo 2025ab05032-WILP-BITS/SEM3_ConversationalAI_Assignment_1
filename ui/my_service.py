@@ -6,6 +6,7 @@ from ui.chat import AREAS, PREFERENCES, approval_panel, render_reply, send
 
 
 def show_requests(requests) -> None:
+    """Show submitted bill reviews with their reference, status, issue, and billing period."""
     if not requests:
         st.info("Submitted bill requests will appear here.")
     for request in requests:
@@ -20,6 +21,7 @@ def show_requests(requests) -> None:
 
 
 def show() -> None:
+    """Show the account's preferences, reading receipts, service history, and review requests."""
     session = st.session_state["customer_session"]
     account = session.account_view()
     st.title("My Service")

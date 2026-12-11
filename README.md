@@ -23,6 +23,23 @@ python -m service_mate outage --db runtime/billing-45.sqlite --area North --date
 
 See the [complete local guide](COMPLETE_GUIDE.md) for chat, test commands, and evidence collection.
 
+## Ollama setup
+
+run below command to set up ollama
+Linux :  
+```bash 
+curl -fsSL https://ollama.com/install.sh | sh```
+
+PowerShell : 
+```powershell
+irm https://ollama.com/install.ps1 | iex
+```
+
+```
+ollama pull qwen2.5:3b && ollama pull llama3.2:1b && ollama pull llama3.2:3b && ollama pull qwen3:4b-q4_K_M
+```
+
+
 ## Streamlit demo app
 
 From the repository root, install the optional UI dependency and launch the app.
