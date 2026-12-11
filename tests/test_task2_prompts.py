@@ -61,47 +61,62 @@ class Task2PromptTests(unittest.TestCase):
                     parse_plan(expected, case["input"], KNOWN_AREAS)
 
     def test_repair_uses_production_context_path_and_reproducible_summary(self):
-        calls = []
-
-        def fake_http(base_url, endpoint, timeout, payload):
-            calls.append((endpoint, payload))
-            if endpoint == "/api/generate":
-                return {"prompt_eval_count": 9, "eval_count": 1}
-            return {"message": {"content": json.dumps(case["expected"])},
-                    "prompt_eval_count": 45, "eval_count": 17, "done_reason": "stop"}
-
-        case = next(case for case in json.loads(CASES.read_text(encoding="utf-8"))
-                    if case["category"] == "malformed_recovery")
+        cases = [case for case in json.loads(CASES.read_text(encoding="utf-8"))
+                 if case["category"] == "malformed_recovery"]
         config = {"prompt": "v5", "purpose": "interpret", "approach": "zero_shot", "timeout": 30,
                   "recovery": "repair_with_code", "temperature": 0, "num_predict": 512, "format_json": "off", "seed": 34}
-        model = OllamaInterpreter(ModelSettings(prompt="v5", purpose_settings={
-            "repair": GenerationSettings(0, 34, 128, False),
-        }))
-        with patch("service_mate.llm._request", side_effect=fake_http):
-            first, final = list(run_case(model, case, config))
-        self.assertEqual(first["error_code"], "INVALID_JSON")
-        self.assertFalse(first["terminal"])
-        self.assertEqual(final["outcome"], "exact")
-        self.assertTrue(final["terminal"])
-        self.assertEqual(final["input_tokens"], 45)
-        self.assertEqual(final["done_reason"], "stop")
-        self.assertEqual(calls[0][0], "/api/generate")
-        chat = calls[-1][1]
-        self.assertEqual(chat["options"]["num_predict"], 128)
-        self.assertNotIn("format", chat)
-        self.assertTrue(any("Relevant saved context" in message["content"] for message in chat["messages"]))
-        self.assertTrue(any("INVALID_JSON" in message["content"] for message in chat["messages"]))
-        self.assertEqual(final["llm_calls"][-1]["purpose"], "repair")
+        rows = []
+        expected_errors = {
+            "T2-43": "INVALID_JSON",
+            "T2-44": "DUPLICATE_KEY",
+            "T2-45": "INVALID_ARGUMENT",
+            "T2-46": "UNGROUNDED_ARGUMENT",
+        }
+
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                calls = []
+
+                def fake_http(base_url, endpoint, timeout, payload):
+                    calls.append((endpoint, payload))
+                    if endpoint == "/api/generate":
+                        return {"prompt_eval_count": 9, "eval_count": 1}
+                    return {"message": {"content": json.dumps(case["expected"])},
+                            "prompt_eval_count": 45, "eval_count": 17, "done_reason": "stop"}
+
+                model = OllamaInterpreter(ModelSettings(prompt="v5", purpose_settings={
+                    "repair": GenerationSettings(0, 34, 128, False),
+                }))
+                with patch("service_mate.llm._request", side_effect=fake_http):
+                    first, final = list(run_case(model, case, config))
+
+                self.assertEqual(first["error_code"], expected_errors[case["id"]])
+                self.assertFalse(first["terminal"])
+                self.assertEqual(final["outcome"], "exact")
+                self.assertTrue(final["terminal"])
+                self.assertEqual(final["input_tokens"], 45)
+                self.assertEqual(final["done_reason"], "stop")
+                self.assertEqual(calls[0][0], "/api/generate")
+                chat = calls[-1][1]
+                self.assertEqual(chat["options"]["num_predict"], 128)
+                self.assertNotIn("format", chat)
+                self.assertTrue(any("Relevant saved context" in message["content"] for message in chat["messages"]))
+                self.assertTrue(any(expected_errors[case["id"]] in message["content"]
+                                    for message in chat["messages"]))
+                self.assertEqual(final["llm_calls"][-1]["purpose"], "repair")
+                rows.extend((first, final))
 
         with TemporaryDirectory() as folder:
             raw = Path(folder) / "raw.jsonl"
-            raw.write_text("\n".join(json.dumps(row) for row in (first, final)) + "\n", encoding="utf-8")
+            raw.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
             summary = summarize_file(raw)
             self.assertEqual(summary["raw_sha256"], sha256(raw.read_bytes()).hexdigest())
             metrics = summary["configurations"][0]["by_category"]["malformed_recovery"]
+            self.assertEqual(metrics["trials"], len(cases))
+            self.assertEqual(metrics["repair_attempts"], len(cases))
             self.assertEqual(metrics["repair_success_rate"], 1)
             self.assertEqual(metrics["exact_rate"], 1)
-            self.assertEqual(metrics["first_json_valid_rate"], 0)
+            self.assertEqual(metrics["first_json_valid_rate"], 0.75)
             self.assertEqual(summary, json.loads(raw.with_name("summary.json").read_text(encoding="utf-8")))
             self.assertIn("malformed_recovery", raw.with_name("summary.md").read_text(encoding="utf-8"))
 
