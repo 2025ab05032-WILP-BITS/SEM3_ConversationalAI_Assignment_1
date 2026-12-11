@@ -1,0 +1,8 @@
+{
+  "run_id": "scenes/recovery/retry",
+  "started_utc": "2026-12-10T21:31:13+00:00",
+  "finished_utc": "2026-12-10T21:31:15+00:00",
+  "duration_seconds": 2.413,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\scenes\\recovery\\retry\\command.txt"
+}

@@ -1,0 +1,8 @@
+{
+  "run_id": "test-plan-ollama",
+  "started_utc": "2026-12-10T21:21:36+00:00",
+  "finished_utc": "2026-12-10T21:31:00+00:00",
+  "duration_seconds": 564.0,
+  "exit_code": 1,
+  "command": "evidence\\final-run\\test-plan-ollama\\command.txt"
+}

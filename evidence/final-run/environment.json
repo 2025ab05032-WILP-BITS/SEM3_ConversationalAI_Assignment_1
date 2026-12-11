@@ -1,0 +1,58 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "hardware": {
+    "gpu": [
+      {
+        "Name": "NVIDIA GeForce MX330",
+        "AdapterRAM": 2147483648
+      },
+      {
+        "Name": "Intel(R) Iris(R) Xe Graphics",
+        "AdapterRAM": 4149628928
+      }
+    ],
+    "cpu": [
+      {
+        "Name": "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+        "NumberOfCores": 4,
+        "NumberOfLogicalProcessors": 8
+      }
+    ],
+    "ram_bytes": 8299257856
+  },
+  "python": "3.12.10",
+  "sqlite": "3.49.1",
+  "ollama": "0.40.21",
+  "git_commit": "d4ec9d1d12eebee78fdd7226a9fdc8cc47b911c1",
+  "prompt": "v5",
+  "few_shot": false,
+  "system_prompt_sha256": "01ba7881a2049dab25ab1dd1e24b16fa1e2b764e8494c195b414b05a5e762920",
+  "context_tokens": 8192,
+  "trim_policy": "priority",
+  "inference_client": "Ollama HTTP",
+  "request_batch_size": 1,
+  "parallel_client_requests": 1,
+  "models": [
+    {
+      "tag": "qwen2.5:3b",
+      "digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "family": "qwen2",
+      "parameter_size": "3.1B",
+      "parameter_count": 3085938688,
+      "quantization": "Q4_K_M",
+      "model_context_length": 32768,
+      "format": "gguf"
+    },
+    {
+      "tag": "llama3.2:3b",
+      "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+      "family": "llama",
+      "parameter_size": "3.2B",
+      "parameter_count": 3212749888,
+      "quantization": "Q4_K_M",
+      "model_context_length": 131072,
+      "format": "gguf"
+    }
+  ],
+  "missing_models": []
+}

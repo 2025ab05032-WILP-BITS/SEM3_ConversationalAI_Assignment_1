@@ -1,0 +1,160 @@
+[
+  {
+    "kind": "run",
+    "run_id": "v34-real-a7ii3qmr",
+    "timestamp_utc": "2026-12-10T21:50:30.082957+00:00",
+    "python_version": "3.12.10",
+    "sqlite_version": "3.49.1",
+    "fault_source": "SQLite write lock on a separate test database",
+    "servicemate_fault_simulator": false,
+    "retry_target_ms": 150.0,
+    "retry_timing_tolerance_ms": 5
+  },
+  {
+    "kind": "check",
+    "id": "V34-01",
+    "requirement": "Retry with a short wait",
+    "passed": true,
+    "evidence_case": "retry"
+  },
+  {
+    "kind": "check",
+    "id": "V34-02",
+    "requirement": "Stop after three failures in a row",
+    "passed": true,
+    "evidence_case": "circuit"
+  },
+  {
+    "kind": "check",
+    "id": "V34-03",
+    "requirement": "Tell the customer honestly",
+    "passed": true,
+    "evidence_case": "retry and circuit"
+  },
+  {
+    "kind": "evidence",
+    "case": "retry",
+    "audit_file": "retry.audit.jsonl",
+    "database_file": "retry.sqlite",
+    "accounts_imported": 45,
+    "confirmation": {
+      "codes": [
+        "READING_CONFIRMATION_REQUIRED"
+      ],
+      "text": "Submit meter reading 5500 kWh for meter AEH10077 on 2026-11-21? Reply exactly yes or no."
+    },
+    "backend_errors": [
+      "database is locked"
+    ],
+    "backend_attempts": 2,
+    "attempt_gap_ms": [
+      165.216
+    ],
+    "attempts_logged": [
+      {
+        "status": "FAILED",
+        "error": "OperationalError",
+        "fault": null
+      },
+      {
+        "status": "SUCCESS",
+        "error": null,
+        "fault": null
+      }
+    ],
+    "tool_results": [
+      {
+        "code": "READING_SUBMITTED",
+        "attempts": 2
+      }
+    ],
+    "customer_replies": [
+      {
+        "codes": [
+          "READING_SUBMITTED"
+        ],
+        "text": "Reading submitted. Receipt 76d9559120b64a6c8018a241b71a7a55: 5500 kWh for meter AEH10077 on 2026-11-21."
+      }
+    ],
+    "circuit": {
+      "state": "CLOSED",
+      "consecutive_failures": 0
+    },
+    "new_readings": 1,
+    "new_service_episodes": 1,
+    "receipt_found": true,
+    "receipt_matches_reply": true
+  },
+  {
+    "kind": "evidence",
+    "case": "circuit",
+    "audit_file": "circuit.audit.jsonl",
+    "database_file": "circuit.sqlite",
+    "accounts_imported": 45,
+    "confirmation": {
+      "codes": [
+        "READING_CONFIRMATION_REQUIRED"
+      ],
+      "text": "Submit meter reading 5500 kWh for meter AEH10077 on 2026-11-21? Reply exactly yes or no."
+    },
+    "backend_errors": [
+      "database is locked",
+      "database is locked",
+      "database is locked"
+    ],
+    "backend_attempts": 3,
+    "attempt_gap_ms": [
+      161.635,
+      161.407
+    ],
+    "attempts_logged": [
+      {
+        "status": "FAILED",
+        "error": "OperationalError",
+        "fault": null
+      },
+      {
+        "status": "FAILED",
+        "error": "OperationalError",
+        "fault": null
+      },
+      {
+        "status": "FAILED",
+        "error": "OperationalError",
+        "fault": null
+      }
+    ],
+    "tool_results": [
+      {
+        "code": "READING_SUBMIT_FAILED",
+        "attempts": 3
+      },
+      {
+        "code": "CIRCUIT_OPEN",
+        "attempts": 0
+      }
+    ],
+    "customer_replies": [
+      {
+        "codes": [
+          "READING_SUBMIT_FAILED"
+        ],
+        "text": "Your reading was not saved because the meter-reading service is unavailable. It is still waiting; reply 'continue' later to try again."
+      },
+      {
+        "codes": [
+          "CIRCUIT_OPEN"
+        ],
+        "text": "The meter-reading service is temporarily unavailable. Nothing was changed. Please try again in about 31 seconds."
+      }
+    ],
+    "circuit": {
+      "state": "OPEN",
+      "consecutive_failures": 3
+    },
+    "new_readings": 0,
+    "new_service_episodes": 0,
+    "receipt_found": false,
+    "receipt_matches_reply": false
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "catalog_path": "data/test_plan_cases.json",
+  "catalog_sha256": "582224bc5f7ad29904ebc4f7ab7555e3db6a1ca69e91fb1881a4aedcff216d29",
+  "total_cases": 67,
+  "categories": {
+    "business_rule_refusal": 22,
+    "failure": 11,
+    "lookup": 17,
+    "memory": 6,
+    "missing_detail": 5,
+    "multi_request": 13,
+    "multi_step": 42,
+    "out_of_scope": 3,
+    "privacy": 7,
+    "recovery": 12,
+    "restart": 4,
+    "returning_customer": 4
+  },
+  "multi_step_with_end_state": 42,
+  "returning_sessions": 13,
+  "returning_dates": [
+    "2026-11-20",
+    "2026-11-21",
+    "2026-11-22",
+    "2026-11-23"
+  ],
+  "returning_case_ids": [
+    "P01",
+    "P05",
+    "P06",
+    "I01"
+  ]
+}

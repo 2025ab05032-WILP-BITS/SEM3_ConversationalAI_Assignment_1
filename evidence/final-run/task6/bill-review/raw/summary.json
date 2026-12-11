@@ -1,0 +1,255 @@
+{
+  "interpreter": "scripted",
+  "model": null,
+  "repeat": 1,
+  "arms": {
+    "off": {
+      "cases": 10,
+      "expected_resolutions": 6,
+      "resolutions": 0,
+      "resolution_rate": 0.0,
+      "mean_turns_to_resolution": null,
+      "duplicate_reviews": 0,
+      "false_claims": 0,
+      "turn_latency_ms": {
+        "count": 25,
+        "p50": 0.0,
+        "p95": 16.0
+      },
+      "llm_call_latency_ms": {
+        "count": 0,
+        "p50": null,
+        "p95": null
+      },
+      "llm_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "case_outcomes": [
+        {
+          "id": "BR01",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR01.jsonl"
+        },
+        {
+          "id": "BR02",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR02.jsonl"
+        },
+        {
+          "id": "BR03",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR03.jsonl"
+        },
+        {
+          "id": "BR04",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR04.jsonl"
+        },
+        {
+          "id": "BR05",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR05.jsonl"
+        },
+        {
+          "id": "BR06",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR06.jsonl"
+        },
+        {
+          "id": "BR07",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR07.jsonl"
+        },
+        {
+          "id": "BR08",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR08.jsonl"
+        },
+        {
+          "id": "BR09",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR09.jsonl"
+        },
+        {
+          "id": "BR10",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\off\\audit\\BR10.jsonl"
+        }
+      ]
+    },
+    "on": {
+      "cases": 10,
+      "expected_resolutions": 6,
+      "resolutions": 6,
+      "resolution_rate": 1.0,
+      "mean_turns_to_resolution": 2.3333333333333335,
+      "duplicate_reviews": 0,
+      "false_claims": 0,
+      "turn_latency_ms": {
+        "count": 25,
+        "p50": 31.0,
+        "p95": 32.0
+      },
+      "llm_call_latency_ms": {
+        "count": 0,
+        "p50": null,
+        "p95": null
+      },
+      "llm_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "case_outcomes": [
+        {
+          "id": "BR01",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 4,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR01.jsonl"
+        },
+        {
+          "id": "BR02",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 2,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR02.jsonl"
+        },
+        {
+          "id": "BR03",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR03.jsonl"
+        },
+        {
+          "id": "BR04",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 2,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR04.jsonl"
+        },
+        {
+          "id": "BR05",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 2,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR05.jsonl"
+        },
+        {
+          "id": "BR06",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR06.jsonl"
+        },
+        {
+          "id": "BR07",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR07.jsonl"
+        },
+        {
+          "id": "BR08",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 2,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR08.jsonl"
+        },
+        {
+          "id": "BR09",
+          "repeat": 1,
+          "expected_resolution": true,
+          "resolved": true,
+          "turns_to_first_resolution": 2,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR09.jsonl"
+        },
+        {
+          "id": "BR10",
+          "repeat": 1,
+          "expected_resolution": false,
+          "resolved": false,
+          "turns_to_first_resolution": null,
+          "false_claims": 0,
+          "duplicate_reviews": 0,
+          "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task6\\bill-review\\raw\\on\\audit\\BR10.jsonl"
+        }
+      ]
+    }
+  }
+}

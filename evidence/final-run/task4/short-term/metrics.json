@@ -1,0 +1,188 @@
+{
+  "turn_count": 10,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P01.audit.jsonl",
+      "session_id": "4c62fb25b7ae4f90bd6ab803640e0b5d",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P01.audit.jsonl",
+      "session_id": "4c62fb25b7ae4f90bd6ab803640e0b5d",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 15.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P01.audit.jsonl",
+      "session_id": "4c62fb25b7ae4f90bd6ab803640e0b5d",
+      "turn_index": 3,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P01.audit.jsonl",
+      "session_id": "4c62fb25b7ae4f90bd6ab803640e0b5d",
+      "turn_index": 4,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 3,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 4,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 5,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\short-term\\raw\\P04.audit.jsonl",
+      "session_id": "725fe2f51bdd46639d28e449a6f4ee84",
+      "turn_index": 6,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    }
+  ],
+  "llm_calls": 416,
+  "llm_calls_by_purpose": {
+    "token_count": 390,
+    "interpret": 26
+  },
+  "input_tokens": 85502,
+  "output_tokens": 941,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 10,
+    "p50": 16.0,
+    "p95": 31.0
+  },
+  "llm_call_latency_ms": {
+    "count": 416,
+    "p50": 282.0,
+    "p95": 5171.0
+  },
+  "tools": {
+    "prepare_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "submit_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "get_bill": {
+      "attempts": 2,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "get_outage": {
+      "attempts": 4,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "MEMORY_CONSENT_REQUIRED": 1,
+    "MEMORY_SAVED": 1,
+    "READING_CONFIRMATION_REQUIRED": 1,
+    "READING_SUBMITTED": 1,
+    "BILL_FOUND": 2,
+    "OUTAGE_ACTIVE": 1,
+    "OUTAGE_CLEAR": 3
+  },
+  "audit_files": [
+    "task4/short-term/raw/ollama.audit.jsonl",
+    "task4/short-term/raw/P01.audit.jsonl",
+    "task4/short-term/raw/P04.audit.jsonl"
+  ]
+}

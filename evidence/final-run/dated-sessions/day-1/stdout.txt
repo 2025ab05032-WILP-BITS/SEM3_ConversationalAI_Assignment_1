@@ -1,0 +1,5 @@
+{"event": "session_started", "session_id": "2743cee6184b4244a40dc8f66d3cdb97", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "2743cee6184b4244a40dc8f66d3cdb97", "turn_index": 1, "text": "May I remember NORTH as your preferred outage area? Reply exactly yes or no.", "outcomes": ["MEMORY_CONSENT_REQUIRED"]}
+{"event": "reply", "session_id": "2743cee6184b4244a40dc8f66d3cdb97", "turn_index": 2, "text": "Saved your approved preference: NORTH.", "outcomes": ["MEMORY_SAVED"]}
+{"event": "reply", "session_id": "2743cee6184b4244a40dc8f66d3cdb97", "turn_index": 3, "text": "Submit meter reading 5500 kWh for meter AEH10077 on 2026-11-20? Reply exactly yes or no.", "outcomes": ["READING_CONFIRMATION_REQUIRED"]}
+{"event": "reply", "session_id": "2743cee6184b4244a40dc8f66d3cdb97", "turn_index": 4, "text": "Reading submitted. Receipt a9dc469cc25444d8b7fb563f8f3b6879: 5500 kWh for meter AEH10077 on 2026-11-20.", "outcomes": ["READING_SUBMITTED"]}

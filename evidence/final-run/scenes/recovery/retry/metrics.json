@@ -1,0 +1,88 @@
+{
+  "turn_count": 3,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\scenes\\recovery\\retry\\audit.jsonl",
+      "session_id": "e5c5df746f1545dba60db1838acc9401",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\scenes\\recovery\\retry\\audit.jsonl",
+      "session_id": "e5c5df746f1545dba60db1838acc9401",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 204.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\scenes\\recovery\\retry\\audit.jsonl",
+      "session_id": "e5c5df746f1545dba60db1838acc9401",
+      "turn_index": 3,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    }
+  ],
+  "llm_calls": 0,
+  "llm_calls_by_purpose": {},
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 3,
+    "p50": 31.0,
+    "p95": 204.0
+  },
+  "llm_call_latency_ms": {
+    "count": 0,
+    "p50": null,
+    "p95": null
+  },
+  "tools": {
+    "prepare_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "submit_reading": {
+      "attempts": 2,
+      "failures": 1,
+      "retries": 1,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "get_reading_receipt": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "READING_CONFIRMATION_REQUIRED": 1,
+    "READING_SUBMITTED": 1,
+    "READING_RECEIPT_FOUND": 1
+  },
+  "audit_files": [
+    "scenes/recovery/retry/audit.jsonl"
+  ]
+}

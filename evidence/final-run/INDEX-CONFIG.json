@@ -1,0 +1,309 @@
+{
+  "source_revision": "d4ec9d1d12eebee78fdd7226a9fdc8cc47b911c1",
+  "commands": [
+    {
+      "run_id": "dated-sessions/day-1",
+      "started_utc": "2026-12-10T21:31:18+00:00",
+      "finished_utc": "2026-12-10T21:31:21+00:00",
+      "duration_seconds": 2.256,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\dated-sessions\\day-1\\command.txt"
+    },
+    {
+      "run_id": "dated-sessions/day-2",
+      "started_utc": "2026-12-10T21:31:21+00:00",
+      "finished_utc": "2026-12-10T21:31:40+00:00",
+      "duration_seconds": 19.204,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\dated-sessions\\day-2\\command.txt"
+    },
+    {
+      "run_id": "dated-sessions/day-3",
+      "started_utc": "2026-12-10T21:31:40+00:00",
+      "finished_utc": "2026-12-10T21:32:01+00:00",
+      "duration_seconds": 21.531,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\dated-sessions\\day-3\\command.txt"
+    },
+    {
+      "run_id": "dated-sessions/import",
+      "started_utc": "2026-12-10T21:31:18+00:00",
+      "finished_utc": "2026-12-10T21:31:18+00:00",
+      "duration_seconds": 0.68,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\dated-sessions\\import\\command.txt"
+    },
+    {
+      "run_id": "environment",
+      "started_utc": "2026-12-10T21:19:35+00:00",
+      "finished_utc": "2026-12-10T21:19:41+00:00",
+      "duration_seconds": 6.115,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\environment\\command.txt"
+    },
+    {
+      "run_id": "lifecycle",
+      "started_utc": "2026-12-11T02:19:10+00:00",
+      "finished_utc": "2026-12-11T02:22:51+00:00",
+      "duration_seconds": 220.929,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\lifecycle\\command.txt"
+    },
+    {
+      "run_id": "scenes/confirmation/after",
+      "started_utc": "2026-12-10T21:31:12+00:00",
+      "finished_utc": "2026-12-10T21:31:13+00:00",
+      "duration_seconds": 0.422,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\confirmation\\after\\command.txt"
+    },
+    {
+      "run_id": "scenes/confirmation/approve",
+      "started_utc": "2026-12-10T21:31:10+00:00",
+      "finished_utc": "2026-12-10T21:31:12+00:00",
+      "duration_seconds": 1.919,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\confirmation\\approve\\command.txt"
+    },
+    {
+      "run_id": "scenes/confirmation/before",
+      "started_utc": "2026-12-10T21:31:06+00:00",
+      "finished_utc": "2026-12-10T21:31:07+00:00",
+      "duration_seconds": 0.52,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\confirmation\\before\\command.txt"
+    },
+    {
+      "run_id": "scenes/confirmation/pending",
+      "started_utc": "2026-12-10T21:31:10+00:00",
+      "finished_utc": "2026-12-10T21:31:10+00:00",
+      "duration_seconds": 0.532,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\confirmation\\pending\\command.txt"
+    },
+    {
+      "run_id": "scenes/confirmation/prepare",
+      "started_utc": "2026-12-10T21:31:07+00:00",
+      "finished_utc": "2026-12-10T21:31:10+00:00",
+      "duration_seconds": 2.615,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\confirmation\\prepare\\command.txt"
+    },
+    {
+      "run_id": "scenes/import",
+      "started_utc": "2026-12-10T21:31:05+00:00",
+      "finished_utc": "2026-12-10T21:31:06+00:00",
+      "duration_seconds": 1.165,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\import\\command.txt"
+    },
+    {
+      "run_id": "scenes/recovery/circuit-state",
+      "started_utc": "2026-12-10T21:31:17+00:00",
+      "finished_utc": "2026-12-10T21:31:17+00:00",
+      "duration_seconds": 0.246,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\recovery\\circuit-state\\command.txt"
+    },
+    {
+      "run_id": "scenes/recovery/independent-bill",
+      "started_utc": "2026-12-10T21:31:17+00:00",
+      "finished_utc": "2026-12-10T21:31:18+00:00",
+      "duration_seconds": 0.615,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\recovery\\independent-bill\\command.txt"
+    },
+    {
+      "run_id": "scenes/recovery/open-outage",
+      "started_utc": "2026-12-10T21:31:15+00:00",
+      "finished_utc": "2026-12-10T21:31:17+00:00",
+      "duration_seconds": 1.289,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\recovery\\open-outage\\command.txt"
+    },
+    {
+      "run_id": "scenes/recovery/retry",
+      "started_utc": "2026-12-10T21:31:13+00:00",
+      "finished_utc": "2026-12-10T21:31:15+00:00",
+      "duration_seconds": 2.413,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\recovery\\retry\\command.txt"
+    },
+    {
+      "run_id": "scenes/recovery/retry-after",
+      "started_utc": "2026-12-10T21:31:15+00:00",
+      "finished_utc": "2026-12-10T21:31:15+00:00",
+      "duration_seconds": 0.274,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\scenes\\recovery\\retry-after\\command.txt"
+    },
+    {
+      "run_id": "task2/approaches",
+      "started_utc": "2026-12-10T21:51:00+00:00",
+      "finished_utc": "2026-12-11T02:05:54+00:00",
+      "duration_seconds": 15293.853,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\approaches\\command.txt"
+    },
+    {
+      "run_id": "task2/prompt-comparison",
+      "started_utc": "2026-12-11T02:05:54+00:00",
+      "finished_utc": "2026-12-11T02:06:04+00:00",
+      "duration_seconds": 10.099,
+      "exit_code": 1,
+      "command": "evidence\\final-run\\task2\\prompt-comparison\\command.txt"
+    },
+    {
+      "run_id": "task2/prompt-comparison-retry",
+      "started_utc": "2026-12-11T02:22:56+00:00",
+      "finished_utc": "2026-12-11T02:24:38+00:00",
+      "duration_seconds": 102.154,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\prompt-comparison-retry\\command.txt"
+    },
+    {
+      "run_id": "task2/react-settings",
+      "started_utc": "2026-12-11T02:08:40+00:00",
+      "finished_utc": "2026-12-11T02:09:08+00:00",
+      "duration_seconds": 28.285,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\react-settings\\command.txt"
+    },
+    {
+      "run_id": "task2/recovery",
+      "started_utc": "2026-12-11T02:06:04+00:00",
+      "finished_utc": "2026-12-11T02:06:46+00:00",
+      "duration_seconds": 42.043,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\recovery\\command.txt"
+    },
+    {
+      "run_id": "task2/settings",
+      "started_utc": "2026-12-11T02:06:46+00:00",
+      "finished_utc": "2026-12-11T02:08:40+00:00",
+      "duration_seconds": 114.245,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\settings\\command.txt"
+    },
+    {
+      "run_id": "task2/steps-retry",
+      "started_utc": "2026-12-11T02:24:38+00:00",
+      "finished_utc": "2026-12-11T02:27:36+00:00",
+      "duration_seconds": 178.502,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task2\\steps-retry\\command.txt"
+    },
+    {
+      "run_id": "task3-compare",
+      "started_utc": "2026-12-10T21:32:03+00:00",
+      "finished_utc": "2026-12-10T21:34:21+00:00",
+      "duration_seconds": 138.081,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task3-compare\\command.txt"
+    },
+    {
+      "run_id": "task4/context",
+      "started_utc": "2026-12-10T21:40:35+00:00",
+      "finished_utc": "2026-12-10T21:49:15+00:00",
+      "duration_seconds": 520.065,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task4\\context\\command.txt"
+    },
+    {
+      "run_id": "task4/retrieval",
+      "started_utc": "2026-12-10T21:40:00+00:00",
+      "finished_utc": "2026-12-10T21:40:35+00:00",
+      "duration_seconds": 35.191,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task4\\retrieval\\command.txt"
+    },
+    {
+      "run_id": "task4/short-term",
+      "started_utc": "2026-12-10T21:34:23+00:00",
+      "finished_utc": "2026-12-10T21:40:00+00:00",
+      "duration_seconds": 336.405,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task4\\short-term\\command.txt"
+    },
+    {
+      "run_id": "task4/state",
+      "started_utc": "2026-12-10T21:34:21+00:00",
+      "finished_utc": "2026-12-10T21:34:23+00:00",
+      "duration_seconds": 1.943,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task4\\state\\command.txt"
+    },
+    {
+      "run_id": "task5/cost",
+      "started_utc": "2026-12-11T02:19:09+00:00",
+      "finished_utc": "2026-12-11T02:19:10+00:00",
+      "duration_seconds": 1.014,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task5\\cost\\command.txt"
+    },
+    {
+      "run_id": "task5/models",
+      "started_utc": "2026-12-11T02:09:08+00:00",
+      "finished_utc": "2026-12-11T02:19:09+00:00",
+      "duration_seconds": 600.2,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task5\\models\\command.txt"
+    },
+    {
+      "run_id": "task6/backend-checks",
+      "started_utc": "2026-12-10T21:50:30+00:00",
+      "finished_utc": "2026-12-10T21:50:33+00:00",
+      "duration_seconds": 2.785,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task6\\backend-checks\\command.txt"
+    },
+    {
+      "run_id": "task6/bill-review",
+      "started_utc": "2026-12-10T21:50:33+00:00",
+      "finished_utc": "2026-12-10T21:51:00+00:00",
+      "duration_seconds": 26.501,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task6\\bill-review\\command.txt"
+    },
+    {
+      "run_id": "task6/reliability",
+      "started_utc": "2026-12-10T21:49:15+00:00",
+      "finished_utc": "2026-12-10T21:50:30+00:00",
+      "duration_seconds": 75.214,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\task6\\reliability\\command.txt"
+    },
+    {
+      "run_id": "test-plan-ollama",
+      "started_utc": "2026-12-10T21:21:36+00:00",
+      "finished_utc": "2026-12-10T21:31:00+00:00",
+      "duration_seconds": 564.0,
+      "exit_code": 1,
+      "command": "evidence\\final-run\\test-plan-ollama\\command.txt"
+    },
+    {
+      "run_id": "test-plan-scripted",
+      "started_utc": "2026-12-10T21:20:16+00:00",
+      "finished_utc": "2026-12-10T21:21:36+00:00",
+      "duration_seconds": 80.277,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\test-plan-scripted\\command.txt"
+    },
+    {
+      "run_id": "unit-tests",
+      "started_utc": "2026-12-10T21:19:41+00:00",
+      "finished_utc": "2026-12-10T21:20:16+00:00",
+      "duration_seconds": 34.685,
+      "exit_code": 0,
+      "command": "evidence\\final-run\\unit-tests\\command.txt"
+    }
+  ],
+  "derivations": {
+    "coverage.json": "Read test_plan_cases.json at the frozen revision. Count category membership, end-state checks and dated sessions.",
+    "TEST-PLAN.md": "Read both test-plan summary.json files and list every recorded mismatch.",
+    "metrics.json": "Invoke python -m experiments.log_metrics over the audit files inside each command folder.",
+    "NUMBERS.md": "Read the linked raw files and summaries. Each row identifies the field or aggregation.",
+    "scenes/verification.json": "Check the CLI outcome codes, the reading count queries, retry audit events and dated process IDs.",
+    "MANIFEST.sha256": "Hash each evidence file as originally recorded, with paths relative to the final-run directory."
+  }
+}

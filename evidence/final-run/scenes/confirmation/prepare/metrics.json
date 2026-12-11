@@ -1,0 +1,48 @@
+{
+  "turn_count": 1,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\scenes\\confirmation\\prepare\\audit.jsonl",
+      "session_id": "73456fc0a2e341ba98bd966bc984c4c6",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 46.0
+    }
+  ],
+  "llm_calls": 0,
+  "llm_calls_by_purpose": {},
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 1,
+    "p50": 46.0,
+    "p95": 46.0
+  },
+  "llm_call_latency_ms": {
+    "count": 0,
+    "p50": null,
+    "p95": null
+  },
+  "tools": {
+    "prepare_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "READING_CONFIRMATION_REQUIRED": 1
+  },
+  "audit_files": [
+    "scenes/confirmation/prepare/audit.jsonl"
+  ]
+}

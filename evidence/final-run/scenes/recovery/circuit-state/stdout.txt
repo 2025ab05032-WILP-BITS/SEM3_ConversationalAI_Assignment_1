@@ -1,0 +1,1 @@
+{"date": "2026-11-21", "readings": 0, "operations": [], "circuits": [{"tool_name": "get_outage", "state": "OPEN", "consecutive_failures": 3}]}

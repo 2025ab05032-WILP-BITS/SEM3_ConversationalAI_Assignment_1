@@ -1,0 +1,8 @@
+{
+  "run_id": "task2/react-settings",
+  "started_utc": "2026-12-11T02:08:40+00:00",
+  "finished_utc": "2026-12-11T02:09:08+00:00",
+  "duration_seconds": 28.285,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task2\\react-settings\\command.txt"
+}

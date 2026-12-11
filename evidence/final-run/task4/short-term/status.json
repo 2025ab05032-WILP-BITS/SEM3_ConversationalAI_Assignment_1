@@ -1,0 +1,8 @@
+{
+  "run_id": "task4/short-term",
+  "started_utc": "2026-12-10T21:34:23+00:00",
+  "finished_utc": "2026-12-10T21:40:00+00:00",
+  "duration_seconds": 336.405,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task4\\short-term\\command.txt"
+}

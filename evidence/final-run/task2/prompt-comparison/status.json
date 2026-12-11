@@ -1,0 +1,8 @@
+{
+  "run_id": "task2/prompt-comparison",
+  "started_utc": "2026-12-11T02:05:54+00:00",
+  "finished_utc": "2026-12-11T02:06:04+00:00",
+  "duration_seconds": 10.099,
+  "exit_code": 1,
+  "command": "evidence\\final-run\\task2\\prompt-comparison\\command.txt"
+}

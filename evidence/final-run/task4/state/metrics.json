@@ -1,0 +1,160 @@
+{
+  "turn_count": 8,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 15.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 3,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 4,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 5,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 6,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 7,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task4\\state\\raw\\state_trace.jsonl",
+      "session_id": "60798eb8690643e884d5179bbd0a6062",
+      "turn_index": 8,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    }
+  ],
+  "llm_calls": 0,
+  "llm_calls_by_purpose": {},
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 8,
+    "p50": 15.0,
+    "p95": 31.0
+  },
+  "llm_call_latency_ms": {
+    "count": 0,
+    "p50": null,
+    "p95": null
+  },
+  "tools": {
+    "get_outage": {
+      "attempts": 2,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "get_bill": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "prepare_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "submit_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "AREA_REQUIRED": 1,
+    "OUTAGE_ACTIVE": 2,
+    "BILL_FOUND": 1,
+    "READING_CONFIRMATION_REQUIRED": 1,
+    "READING_SUBMITTED": 1,
+    "MEMORY_CONSENT_REQUIRED": 1,
+    "MEMORY_SAVED": 1,
+    "MEMORY_RECALL": 1
+  },
+  "audit_files": [
+    "task4/state/raw/state_trace.jsonl"
+  ]
+}

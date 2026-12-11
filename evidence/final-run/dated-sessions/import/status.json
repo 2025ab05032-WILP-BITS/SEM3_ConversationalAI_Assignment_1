@@ -1,0 +1,8 @@
+{
+  "run_id": "dated-sessions/import",
+  "started_utc": "2026-12-10T21:31:18+00:00",
+  "finished_utc": "2026-12-10T21:31:18+00:00",
+  "duration_seconds": 0.68,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\dated-sessions\\import\\command.txt"
+}

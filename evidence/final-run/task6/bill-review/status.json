@@ -1,0 +1,8 @@
+{
+  "run_id": "task6/bill-review",
+  "started_utc": "2026-12-10T21:50:33+00:00",
+  "finished_utc": "2026-12-10T21:51:00+00:00",
+  "duration_seconds": 26.501,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task6\\bill-review\\command.txt"
+}

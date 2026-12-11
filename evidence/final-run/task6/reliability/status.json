@@ -1,0 +1,8 @@
+{
+  "run_id": "task6/reliability",
+  "started_utc": "2026-12-10T21:49:15+00:00",
+  "finished_utc": "2026-12-10T21:50:30+00:00",
+  "duration_seconds": 75.214,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task6\\reliability\\command.txt"
+}

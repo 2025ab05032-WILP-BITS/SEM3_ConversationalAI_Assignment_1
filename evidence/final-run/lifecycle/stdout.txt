@@ -1,0 +1,8 @@
+Capturing simple-lookup
+Capturing conditional-plan
+Capturing confirmed-reading
+Capturing failure-adaptation
+Observed a different outcome in failure-adaptation attempt 1. Audit kept under C:\Users\rohit\Desktop\BITS_WILP\3rdSem\ConvAI\Assignment\SEM3_ConversationalAI_Assignment_1\runtime\task1\frozen-v34\failure-adaptation-1.
+Observed a different outcome in failure-adaptation attempt 2. Audit kept under C:\Users\rohit\Desktop\BITS_WILP\3rdSem\ConvAI\Assignment\SEM3_ConversationalAI_Assignment_1\runtime\task1\frozen-v34\failure-adaptation-2.
+Capturing a guided failure adaptation with live Ollama
+C:\Users\rohit\Desktop\BITS_WILP\3rdSem\ConvAI\Assignment\SEM3_ConversationalAI_Assignment_1\evidence\final-run\lifecycle\raw

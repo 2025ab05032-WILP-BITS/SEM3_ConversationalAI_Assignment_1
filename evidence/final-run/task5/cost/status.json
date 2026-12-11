@@ -1,0 +1,8 @@
+{
+  "run_id": "task5/cost",
+  "started_utc": "2026-12-11T02:19:09+00:00",
+  "finished_utc": "2026-12-11T02:19:10+00:00",
+  "duration_seconds": 1.014,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task5\\cost\\command.txt"
+}

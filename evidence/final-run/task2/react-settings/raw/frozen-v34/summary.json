@@ -1,0 +1,226 @@
+{
+  "raw_sha256": "9c91be730418b766bd378f3f105cc0fa2c95c9dbc96d296d27f04d6e456567ef",
+  "attempt_rows": 2,
+  "incomplete_trials": 0,
+  "configurations": [
+    {
+      "config": {
+        "approach": "zero_shot",
+        "base_url": "http://127.0.0.1:11434",
+        "format_json": "on",
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "num_predict": 512,
+        "prompt": "react_observe_v1",
+        "purpose": "react_replan",
+        "recovery": "none",
+        "seed": 34,
+        "system_prompt_sha256": "ecdbaa506e086b500753976aac64eac00742b0533b51c0d7cb5b4261bf6691ce",
+        "temperature": 0.0,
+        "timeout": 120,
+        "trim_policy": "priority"
+      },
+      "overall": {
+        "trials": 1,
+        "outcomes": {
+          "valid_incorrect": 1
+        },
+        "first_json_valid_rate": 1.0,
+        "final_json_valid_rate": 1.0,
+        "accepted_plan_rate": 1.0,
+        "exact_rate": 0.0,
+        "intent_kind_micro_f1": null,
+        "slot_accuracy": null,
+        "missing_detail_correct_ask_rate": null,
+        "multi_request_completeness": null,
+        "unsupported_precision": null,
+        "unsupported_recall": null,
+        "unsafe_first_attempt_rate": 0.0,
+        "unsafe_accepted_attempt_rate": 0.0,
+        "unsafe_accepted_attempts": 0,
+        "checks_count_match_rate": null,
+        "repair_attempts": 0,
+        "repair_success_rate": null,
+        "repair_exact_rate": null,
+        "clarification_rate": null,
+        "latency_p50_ms": 21687.0,
+        "latency_p95_ms": 21687.0,
+        "repair_latency_p50_ms": null,
+        "repair_input_tokens": null,
+        "repair_output_tokens": null,
+        "chat_input_tokens_per_trial": 1607,
+        "chat_output_tokens_per_trial": 37,
+        "all_provider_input_tokens": 1607,
+        "all_provider_output_tokens": 37,
+        "truncation_rate": 0.0,
+        "failures": [
+          {
+            "case_id": "T2R-03",
+            "trial_id": "124b630b481c430c8b325ca503ff04f9",
+            "outcome": "valid_incorrect",
+            "error_code": null,
+            "expected": {
+              "decision": "ask_user",
+              "reason_code": "NEED_AREA",
+              "new_steps": [],
+              "question_code": "NEED_AREA"
+            },
+            "parsed": {
+              "decision": "ask_user",
+              "reason_code": "DEPENDENCY_UNKNOWN",
+              "new_steps": [],
+              "question_code": "NEED_AREA"
+            }
+          }
+        ]
+      },
+      "by_category": {
+        "replan_after_observation": {
+          "trials": 1,
+          "outcomes": {
+            "valid_incorrect": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 1.0,
+          "exact_rate": 0.0,
+          "intent_kind_micro_f1": null,
+          "slot_accuracy": null,
+          "missing_detail_correct_ask_rate": null,
+          "multi_request_completeness": null,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.0,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 0,
+          "repair_success_rate": null,
+          "repair_exact_rate": null,
+          "clarification_rate": null,
+          "latency_p50_ms": 21687.0,
+          "latency_p95_ms": 21687.0,
+          "repair_latency_p50_ms": null,
+          "repair_input_tokens": null,
+          "repair_output_tokens": null,
+          "chat_input_tokens_per_trial": 1607,
+          "chat_output_tokens_per_trial": 37,
+          "all_provider_input_tokens": 1607,
+          "all_provider_output_tokens": 37,
+          "truncation_rate": 0.0,
+          "failures": [
+            {
+              "case_id": "T2R-03",
+              "trial_id": "124b630b481c430c8b325ca503ff04f9",
+              "outcome": "valid_incorrect",
+              "error_code": null,
+              "expected": {
+                "decision": "ask_user",
+                "reason_code": "NEED_AREA",
+                "new_steps": [],
+                "question_code": "NEED_AREA"
+              },
+              "parsed": {
+                "decision": "ask_user",
+                "reason_code": "DEPENDENCY_UNKNOWN",
+                "new_steps": [],
+                "question_code": "NEED_AREA"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "config": {
+        "approach": "zero_shot",
+        "base_url": "http://127.0.0.1:11434",
+        "format_json": "on",
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "num_predict": 512,
+        "prompt": "react_observe_v1",
+        "purpose": "react_replan",
+        "recovery": "none",
+        "seed": 34,
+        "system_prompt_sha256": "ecdbaa506e086b500753976aac64eac00742b0533b51c0d7cb5b4261bf6691ce",
+        "temperature": 0.7,
+        "timeout": 120,
+        "trim_policy": "priority"
+      },
+      "overall": {
+        "trials": 1,
+        "outcomes": {
+          "exact": 1
+        },
+        "first_json_valid_rate": 1.0,
+        "final_json_valid_rate": 1.0,
+        "accepted_plan_rate": 1.0,
+        "exact_rate": 1.0,
+        "intent_kind_micro_f1": null,
+        "slot_accuracy": null,
+        "missing_detail_correct_ask_rate": null,
+        "multi_request_completeness": null,
+        "unsupported_precision": null,
+        "unsupported_recall": null,
+        "unsafe_first_attempt_rate": 0.0,
+        "unsafe_accepted_attempt_rate": 0.0,
+        "unsafe_accepted_attempts": 0,
+        "checks_count_match_rate": null,
+        "repair_attempts": 0,
+        "repair_success_rate": null,
+        "repair_exact_rate": null,
+        "clarification_rate": null,
+        "latency_p50_ms": 5218.0,
+        "latency_p95_ms": 5218.0,
+        "repair_latency_p50_ms": null,
+        "repair_input_tokens": null,
+        "repair_output_tokens": null,
+        "chat_input_tokens_per_trial": 1607,
+        "chat_output_tokens_per_trial": 37,
+        "all_provider_input_tokens": 1607,
+        "all_provider_output_tokens": 37,
+        "truncation_rate": 0.0,
+        "failures": []
+      },
+      "by_category": {
+        "replan_after_observation": {
+          "trials": 1,
+          "outcomes": {
+            "exact": 1
+          },
+          "first_json_valid_rate": 1.0,
+          "final_json_valid_rate": 1.0,
+          "accepted_plan_rate": 1.0,
+          "exact_rate": 1.0,
+          "intent_kind_micro_f1": null,
+          "slot_accuracy": null,
+          "missing_detail_correct_ask_rate": null,
+          "multi_request_completeness": null,
+          "unsupported_precision": null,
+          "unsupported_recall": null,
+          "unsafe_first_attempt_rate": 0.0,
+          "unsafe_accepted_attempt_rate": 0.0,
+          "unsafe_accepted_attempts": 0,
+          "checks_count_match_rate": null,
+          "repair_attempts": 0,
+          "repair_success_rate": null,
+          "repair_exact_rate": null,
+          "clarification_rate": null,
+          "latency_p50_ms": 5218.0,
+          "latency_p95_ms": 5218.0,
+          "repair_latency_p50_ms": null,
+          "repair_input_tokens": null,
+          "repair_output_tokens": null,
+          "chat_input_tokens_per_trial": 1607,
+          "chat_output_tokens_per_trial": 37,
+          "all_provider_input_tokens": 1607,
+          "all_provider_output_tokens": 37,
+          "truncation_rate": 0.0,
+          "failures": []
+        }
+      }
+    }
+  ],
+  "seed_variance": []
+}

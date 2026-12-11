@@ -1,0 +1,8 @@
+{
+  "run_id": "task4/retrieval",
+  "started_utc": "2026-12-10T21:40:00+00:00",
+  "finished_utc": "2026-12-10T21:40:35+00:00",
+  "duration_seconds": 35.191,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task4\\retrieval\\command.txt"
+}

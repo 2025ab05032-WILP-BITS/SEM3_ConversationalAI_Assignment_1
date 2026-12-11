@@ -1,0 +1,2 @@
+{"event": "session_started", "session_id": "e3cb007bb28a4b7b9ac3248507f310ed", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "e3cb007bb28a4b7b9ac3248507f310ed", "turn_index": 1, "text": "Reading submitted. Receipt fac7fce5331545139dbc0be575f89eeb: 5500 kWh for meter AEH10077 on 2026-11-21.", "outcomes": ["READING_SUBMITTED"]}

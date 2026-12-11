@@ -1,0 +1,3 @@
+{"event": "session_started", "session_id": "cee349f6e596437f9048d288d9f53c03", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "cee349f6e596437f9048d288d9f53c03", "turn_index": 1, "text": "Which service area should I check?", "outcomes": ["AREA_REQUIRED"]}
+{"event": "reply", "session_id": "cee349f6e596437f9048d288d9f53c03", "turn_index": 2, "text": "I couldn't reach the outage service after 3 attempts. I have not guessed the result.", "outcomes": ["TOOL_UNAVAILABLE"]}

@@ -1,0 +1,245 @@
+{
+  "interpreter": "scripted",
+  "seed_draw_check": {
+    "draws": 1000,
+    "seed": 1,
+    "failures": 180,
+    "rate": 0.18,
+    "binomial_95_percent_counts": [
+      176,
+      225
+    ],
+    "within_interval": true
+  },
+  "runtime_seed_draw_check": {
+    "draws": 1000,
+    "seed": 34,
+    "failures": 164,
+    "rate": 0.164,
+    "binomial_95_percent_counts": [
+      176,
+      225
+    ],
+    "within_interval": false
+  },
+  "modes": {
+    "production": {
+      "turns": 300,
+      "per_tool": {
+        "cancel_reading": {
+          "physical_attempts": 19,
+          "faults": 4,
+          "logical_calls": 15,
+          "observed_failure_rate": 0.21052631578947367,
+          "attempts_per_call": 1.2666666666666666
+        },
+        "file_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_bill": {
+          "physical_attempts": 73,
+          "faults": 13,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.1780821917808219,
+          "attempts_per_call": 1.2166666666666666
+        },
+        "get_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_outage": {
+          "physical_attempts": 65,
+          "faults": 10,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.15384615384615385,
+          "attempts_per_call": 1.0833333333333333
+        },
+        "get_reading_receipt": {
+          "physical_attempts": 74,
+          "faults": 14,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.1891891891891892,
+          "attempts_per_call": 1.2333333333333334
+        },
+        "prepare_reading": {
+          "physical_attempts": 80,
+          "faults": 20,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.25,
+          "attempts_per_call": 1.3333333333333333
+        },
+        "submit_reading": {
+          "physical_attempts": 53,
+          "faults": 8,
+          "logical_calls": 45,
+          "observed_failure_rate": 0.1509433962264151,
+          "attempts_per_call": 1.1777777777777778
+        }
+      },
+      "retry_resolved_turns": 47,
+      "customer_visible_failures": 5,
+      "circuit_openings": 2,
+      "retry_wait_ms_p50": 0,
+      "retry_wait_ms_p95": 150.0,
+      "false_success_claims": 0,
+      "duplicate_writes": 0
+    },
+    "no_retry": {
+      "turns": 300,
+      "per_tool": {
+        "cancel_reading": {
+          "physical_attempts": 13,
+          "faults": 0,
+          "logical_calls": 13,
+          "observed_failure_rate": 0.0,
+          "attempts_per_call": 1.0
+        },
+        "file_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_bill": {
+          "physical_attempts": 60,
+          "faults": 13,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.21666666666666667,
+          "attempts_per_call": 1.0
+        },
+        "get_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_outage": {
+          "physical_attempts": 57,
+          "faults": 11,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.19298245614035087,
+          "attempts_per_call": 0.95
+        },
+        "get_reading_receipt": {
+          "physical_attempts": 54,
+          "faults": 8,
+          "logical_calls": 54,
+          "observed_failure_rate": 0.14814814814814814,
+          "attempts_per_call": 1.0
+        },
+        "prepare_reading": {
+          "physical_attempts": 60,
+          "faults": 12,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.2,
+          "attempts_per_call": 1.0
+        },
+        "submit_reading": {
+          "physical_attempts": 35,
+          "faults": 6,
+          "logical_calls": 35,
+          "observed_failure_rate": 0.17142857142857143,
+          "attempts_per_call": 1.0
+        }
+      },
+      "retry_resolved_turns": 0,
+      "customer_visible_failures": 53,
+      "circuit_openings": 1,
+      "retry_wait_ms_p50": 0,
+      "retry_wait_ms_p95": 0,
+      "false_success_claims": 0,
+      "duplicate_writes": 0
+    },
+    "no_circuit": {
+      "turns": 300,
+      "per_tool": {
+        "cancel_reading": {
+          "physical_attempts": 18,
+          "faults": 3,
+          "logical_calls": 15,
+          "observed_failure_rate": 0.16666666666666666,
+          "attempts_per_call": 1.2
+        },
+        "file_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_bill": {
+          "physical_attempts": 73,
+          "faults": 13,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.1780821917808219,
+          "attempts_per_call": 1.2166666666666666
+        },
+        "get_bill_review": {
+          "physical_attempts": 0,
+          "faults": 0,
+          "logical_calls": 0,
+          "observed_failure_rate": null,
+          "attempts_per_call": null
+        },
+        "get_outage": {
+          "physical_attempts": 69,
+          "faults": 10,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.14492753623188406,
+          "attempts_per_call": 1.15
+        },
+        "get_reading_receipt": {
+          "physical_attempts": 72,
+          "faults": 13,
+          "logical_calls": 59,
+          "observed_failure_rate": 0.18055555555555555,
+          "attempts_per_call": 1.2203389830508475
+        },
+        "prepare_reading": {
+          "physical_attempts": 79,
+          "faults": 19,
+          "logical_calls": 60,
+          "observed_failure_rate": 0.24050632911392406,
+          "attempts_per_call": 1.3166666666666667
+        },
+        "submit_reading": {
+          "physical_attempts": 55,
+          "faults": 11,
+          "logical_calls": 45,
+          "observed_failure_rate": 0.2,
+          "attempts_per_call": 1.2222222222222223
+        }
+      },
+      "retry_resolved_turns": 46,
+      "customer_visible_failures": 2,
+      "circuit_openings": 0,
+      "retry_wait_ms_p50": 0,
+      "retry_wait_ms_p95": 150.0,
+      "false_success_claims": 0,
+      "duplicate_writes": 0
+    }
+  },
+  "fixed_cases": {
+    "F01": "pass",
+    "F02": "pass",
+    "F03": "pass",
+    "F04": "pass",
+    "F05": "pass",
+    "F06": "pass",
+    "F07": "pass"
+  },
+  "real_checks": {
+    "V34-01": true,
+    "V34-02": true,
+    "V34-03": true
+  }
+}

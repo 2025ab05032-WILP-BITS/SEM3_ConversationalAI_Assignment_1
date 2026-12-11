@@ -1,0 +1,6 @@
+{"event": "session_started", "session_id": "91ca471acc8d4c858e39580bc3a33135", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "91ca471acc8d4c858e39580bc3a33135", "turn_index": 1, "text": "I remember these approved preferences: preferred_area=NORTH. Operational history contains 1 service request turns and 1 reading receipts. Last service: meter reading. Ask to forget a saved preference and confirm with yes. Operational history is retained as a service record.", "outcomes": ["MEMORY_RECALL"]}
+{"event": "reply", "session_id": "91ca471acc8d4c858e39580bc3a33135", "turn_index": 2, "text": "Active outage in NORTH: PLANNED_MAINTENANCE. Active from 2026-11-18 until 2026-11-24 (exclusive).", "outcomes": ["OUTAGE_ACTIVE"]}
+{"event": "reply", "session_id": "91ca471acc8d4c858e39580bc3a33135", "turn_index": 3, "text": "Your last service request was outage.", "outcomes": ["MEMORY_RECALL"]}
+{"event": "reply", "session_id": "91ca471acc8d4c858e39580bc3a33135", "turn_index": 4, "text": "May I remember EAST as your preferred outage area? Reply exactly yes or no.", "outcomes": ["MEMORY_CONSENT_REQUIRED"]}
+{"event": "reply", "session_id": "91ca471acc8d4c858e39580bc3a33135", "turn_index": 5, "text": "Saved your approved preference: EAST.", "outcomes": ["MEMORY_SAVED"]}

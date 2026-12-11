@@ -1,0 +1,175 @@
+{
+  "turn_count": 7,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\attempts\\failure-adaptation-1.audit.jsonl",
+      "session_id": "26a6c6dd9e4a4a3e844fa36aab6c80a1",
+      "turn_index": 1,
+      "llm_calls": 30,
+      "llm_calls_by_purpose": {
+        "token_count": 28,
+        "interpret": 1,
+        "repair": 1
+      },
+      "input_tokens": 5286,
+      "output_tokens": 144,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 40390.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\attempts\\failure-adaptation-2.audit.jsonl",
+      "session_id": "d3a717c91e654861a26e959076e24502",
+      "turn_index": 1,
+      "llm_calls": 30,
+      "llm_calls_by_purpose": {
+        "token_count": 28,
+        "interpret": 1,
+        "repair": 1
+      },
+      "input_tokens": 5270,
+      "output_tokens": 144,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 35141.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\raw\\conditional-plan.audit.jsonl",
+      "session_id": "b9eb5a468f9447fa964d7ffb1578abd7",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 2594,
+      "output_tokens": 55,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 10344.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\raw\\confirmed-reading.audit.jsonl",
+      "session_id": "a065b9d442a64221a6fc3ed57af32285",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 15.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\raw\\confirmed-reading.audit.jsonl",
+      "session_id": "a065b9d442a64221a6fc3ed57af32285",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\raw\\failure-adaptation.audit.jsonl",
+      "session_id": "failure-adaptation-guided",
+      "turn_index": 1,
+      "llm_calls": 2,
+      "llm_calls_by_purpose": {
+        "react_replan": 2
+      },
+      "input_tokens": 3533,
+      "output_tokens": 204,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 78437.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\lifecycle\\raw\\simple-lookup.audit.jsonl",
+      "session_id": "bec2ba5c19684f31868a3db1854bc4ec",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 2546,
+      "output_tokens": 29,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 47109.0
+    }
+  ],
+  "llm_calls": 92,
+  "llm_calls_by_purpose": {
+    "token_count": 84,
+    "interpret": 4,
+    "repair": 2,
+    "react_replan": 2
+  },
+  "input_tokens": 19229,
+  "output_tokens": 576,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 7,
+    "p50": 35141.0,
+    "p95": 78437.0
+  },
+  "llm_call_latency_ms": {
+    "count": 92,
+    "p50": 250.0,
+    "p95": 15438.0
+  },
+  "tools": {
+    "get_outage": {
+      "attempts": 5,
+      "failures": 3,
+      "retries": 2,
+      "circuit_openings": 1,
+      "blocked": 0
+    },
+    "get_bill": {
+      "attempts": 2,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "prepare_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "submit_reading": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "CLARIFICATION_REQUIRED": 2,
+    "OUTAGE_ACTIVE": 1,
+    "BILL_FOUND": 2,
+    "READING_CONFIRMATION_REQUIRED": 1,
+    "READING_SUBMITTED": 1,
+    "TOOL_UNAVAILABLE": 1,
+    "REPEATED_ACTION_BLOCKED": 1,
+    "CONDITION_UNKNOWN": 1,
+    "OUTAGE_CLEAR": 1
+  },
+  "audit_files": [
+    "lifecycle/attempts/failure-adaptation-1.audit.jsonl",
+    "lifecycle/attempts/failure-adaptation-2.audit.jsonl",
+    "lifecycle/raw/conditional-plan.audit.jsonl",
+    "lifecycle/raw/confirmed-reading.audit.jsonl",
+    "lifecycle/raw/failure-adaptation.audit.jsonl",
+    "lifecycle/raw/simple-lookup.audit.jsonl"
+  ]
+}

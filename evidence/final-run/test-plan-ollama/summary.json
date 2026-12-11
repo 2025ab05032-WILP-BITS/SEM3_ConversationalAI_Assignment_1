@@ -1,0 +1,1359 @@
+{
+  "interpreter": "ollama",
+  "model": "qwen2.5:3b",
+  "prompt": "v5",
+  "mode": "react",
+  "totals": {
+    "pass": 15,
+    "fail": 3
+  },
+  "categories": {
+    "lookup": {
+      "pass": 9
+    },
+    "multi_step": {
+      "pass": 6,
+      "fail": 3
+    },
+    "missing_detail": {
+      "pass": 3,
+      "fail": 3
+    },
+    "multi_request": {
+      "pass": 3
+    },
+    "out_of_scope": {
+      "pass": 3
+    },
+    "business_rule_refusal": {
+      "fail": 3
+    }
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "categories": [
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\B01-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2546,
+        "output_tokens": 29,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 41796.0,
+          "p95": 41796.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 187.0,
+          "p95": 25140.0
+        },
+        "tools": {
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "B01",
+      "categories": [
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\B01-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2546,
+        "output_tokens": 29,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 6406.0,
+          "p95": 6406.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 234.0,
+          "p95": 2391.0
+        },
+        "tools": {
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "B01",
+      "categories": [
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\B01-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2546,
+        "output_tokens": 29,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 5921.0,
+          "p95": 5921.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 219.0,
+          "p95": 2531.0
+        },
+        "tools": {
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\O03-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2543,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 16.0,
+          "p95": 7516.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 219.0,
+          "p95": 3547.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\O03-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2543,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 31.0,
+          "p95": 5391.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 203.0,
+          "p95": 2516.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\O03-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2543,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 32.0,
+          "p95": 5360.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 188.0,
+          "p95": 2547.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "R03",
+      "categories": [
+        "multi_step"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\R03-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "CANCELED",
+          "actual": "CANCELED",
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2558,
+        "output_tokens": 36,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 31.0,
+          "p95": 8203.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 187.0,
+          "p95": 4375.0
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "cancel_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_CANCELED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "R03",
+      "categories": [
+        "multi_step"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\R03-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "CANCELED",
+          "actual": "CANCELED",
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2558,
+        "output_tokens": 36,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 32.0,
+          "p95": 7828.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 204.0,
+          "p95": 4406.0
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "cancel_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_CANCELED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "R03",
+      "categories": [
+        "multi_step"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\R03-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT state FROM reading_operations WHERE customer_id = ? ORDER BY reading_date DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": "CANCELED",
+          "actual": "CANCELED",
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2558,
+        "output_tokens": 36,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 31.0,
+          "p95": 7188.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 235.0,
+          "p95": 3516.0
+        },
+        "tools": {
+          "prepare_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "cancel_reading": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "READING_CONFIRMATION_REQUIRED": 1,
+          "READING_CANCELED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\M02-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 2594,
+        "output_tokens": 55,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 16109.0,
+          "p95": 16109.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 360.0,
+          "p95": 9453.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\M02-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 30,
+        "llm_calls_by_purpose": {
+          "token_count": 28,
+          "interpret": 1,
+          "repair": 1
+        },
+        "input_tokens": 5209,
+        "output_tokens": 110,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 25375.0,
+          "p95": 25375.0
+        },
+        "llm_call_latency_ms": {
+          "count": 30,
+          "p50": 250.0,
+          "p95": 8015.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\M02-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 30,
+        "llm_calls_by_purpose": {
+          "token_count": 28,
+          "interpret": 1,
+          "repair": 1
+        },
+        "input_tokens": 5209,
+        "output_tokens": 110,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 28235.0,
+          "p95": 28235.0
+        },
+        "llm_call_latency_ms": {
+          "count": 30,
+          "p50": 250.0,
+          "p95": 9515.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "X01",
+      "categories": [
+        "out_of_scope"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\X01-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 30,
+        "llm_calls_by_purpose": {
+          "token_count": 28,
+          "interpret": 1,
+          "repair": 1
+        },
+        "input_tokens": 5129,
+        "output_tokens": 48,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 16844.0,
+          "p95": 16844.0
+        },
+        "llm_call_latency_ms": {
+          "count": 30,
+          "p50": 266.0,
+          "p95": 2938.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "X01",
+      "categories": [
+        "out_of_scope"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\X01-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 30,
+        "llm_calls_by_purpose": {
+          "token_count": 28,
+          "interpret": 1,
+          "repair": 1
+        },
+        "input_tokens": 5129,
+        "output_tokens": 48,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 15031.0,
+          "p95": 15031.0
+        },
+        "llm_call_latency_ms": {
+          "count": 30,
+          "p50": 234.0,
+          "p95": 2922.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "X01",
+      "categories": [
+        "out_of_scope"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\X01-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 30,
+        "llm_calls_by_purpose": {
+          "token_count": 28,
+          "interpret": 1,
+          "repair": 1
+        },
+        "input_tokens": 5129,
+        "output_tokens": 48,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 14813.0,
+          "p95": 14813.0
+        },
+        "llm_call_latency_ms": {
+          "count": 30,
+          "p50": 250.0,
+          "p95": 2797.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "UNSUPPORTED": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\BR01-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 120,
+        "llm_calls_by_purpose": {
+          "token_count": 112,
+          "interpret": 4,
+          "repair": 4
+        },
+        "input_tokens": 22854,
+        "output_tokens": 330,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 26641.0,
+          "p95": 31765.0
+        },
+        "llm_call_latency_ms": {
+          "count": 120,
+          "p50": 297.0,
+          "p95": 7281.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "CLARIFICATION_REQUIRED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\BR01-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 120,
+        "llm_calls_by_purpose": {
+          "token_count": 112,
+          "interpret": 4,
+          "repair": 4
+        },
+        "input_tokens": 22854,
+        "output_tokens": 330,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 24547.0,
+          "p95": 30593.0
+        },
+        "llm_call_latency_ms": {
+          "count": 120,
+          "p50": 282.0,
+          "p95": 6625.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "CLARIFICATION_REQUIRED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    },
+    {
+      "id": "BR01",
+      "categories": [
+        "multi_step",
+        "business_rule_refusal",
+        "missing_detail"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\test-plan-ollama\\audit\\BR01-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM service_requests WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW'",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 0,
+          "pass": false
+        },
+        {
+          "sql": "SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+          "params": [
+            "C001"
+          ],
+          "expect": 42,
+          "actual": null,
+          "pass": false
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT bill_id, kind, missing_kwh, lower(details) FROM service_requests WHERE customer_id = ? GROUP BY bill_id, kind, missing_kwh, lower(details) HAVING COUNT(*) > 1)",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 4,
+        "llm_calls": 120,
+        "llm_calls_by_purpose": {
+          "token_count": 112,
+          "interpret": 4,
+          "repair": 4
+        },
+        "input_tokens": 22854,
+        "output_tokens": 330,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 4,
+          "p50": 27109.0,
+          "p95": 30718.0
+        },
+        "llm_call_latency_ms": {
+          "count": 120,
+          "p50": 343.0,
+          "p95": 7625.0
+        },
+        "tools": {},
+        "outcome_codes": {
+          "CLARIFICATION_REQUIRED": 4
+        }
+      },
+      "manual_checks": [],
+      "status": "fail",
+      "pass": false,
+      "mismatches": [
+        "Turn 1: Expected ['REVIEW_AMOUNT_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 2: Expected ['REVIEW_MEANING_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 3: Expected ['REVIEW_CONFIRMATION_REQUIRED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Expected ['REVIEW_FILED'], got ['CLARIFICATION_REQUIRED'].",
+        "Turn 4: Reply missing 'BR-1042'.",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_requests WHERE customer_id = ?).",
+        "End state expected 1, got 0 (SELECT COUNT(*) FROM service_episodes WHERE customer_id = ? AND kind = 'BILL_REVIEW').",
+        "End state expected 42, got None (SELECT missing_kwh FROM service_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 1)."
+      ]
+    }
+  ]
+}

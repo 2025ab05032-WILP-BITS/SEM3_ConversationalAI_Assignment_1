@@ -1,0 +1,2 @@
+{"event": "session_started", "session_id": "73456fc0a2e341ba98bd966bc984c4c6", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "73456fc0a2e341ba98bd966bc984c4c6", "turn_index": 1, "text": "Submit meter reading 5500 kWh for meter AEH10077 on 2026-11-21? Reply exactly yes or no.", "outcomes": ["READING_CONFIRMATION_REQUIRED"]}

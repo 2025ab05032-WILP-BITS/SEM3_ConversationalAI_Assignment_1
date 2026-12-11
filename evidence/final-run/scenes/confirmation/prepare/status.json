@@ -1,0 +1,8 @@
+{
+  "run_id": "scenes/confirmation/prepare",
+  "started_utc": "2026-12-10T21:31:07+00:00",
+  "finished_utc": "2026-12-10T21:31:10+00:00",
+  "duration_seconds": 2.615,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\scenes\\confirmation\\prepare\\command.txt"
+}

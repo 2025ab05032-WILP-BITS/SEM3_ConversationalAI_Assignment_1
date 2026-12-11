@@ -1,0 +1,48 @@
+{
+  "turn_count": 1,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\scenes\\recovery\\independent-bill\\audit.jsonl",
+      "session_id": "7e11e53fdec4414594ec253c7399c2e9",
+      "turn_index": 1,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    }
+  ],
+  "llm_calls": 0,
+  "llm_calls_by_purpose": {},
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 1,
+    "p50": 0.0,
+    "p95": 0.0
+  },
+  "llm_call_latency_ms": {
+    "count": 0,
+    "p50": null,
+    "p95": null
+  },
+  "tools": {
+    "get_bill": {
+      "attempts": 1,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "BILL_FOUND": 1
+  },
+  "audit_files": [
+    "scenes/recovery/independent-bill/audit.jsonl"
+  ]
+}

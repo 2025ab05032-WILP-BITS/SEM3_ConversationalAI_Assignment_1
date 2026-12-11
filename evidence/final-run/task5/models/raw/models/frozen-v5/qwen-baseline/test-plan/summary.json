@@ -1,0 +1,514 @@
+{
+  "interpreter": "ollama",
+  "model": "qwen2.5:3b",
+  "prompt": "v5",
+  "mode": null,
+  "totals": {
+    "pass": 6
+  },
+  "categories": {
+    "multi_step": {
+      "pass": 3
+    },
+    "missing_detail": {
+      "pass": 3
+    },
+    "lookup": {
+      "pass": 6
+    },
+    "multi_request": {
+      "pass": 3
+    }
+  },
+  "cases": [
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4645,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 31.0,
+          "p95": 10219.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 297.0,
+          "p95": 4469.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4645,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 15.0,
+          "p95": 6906.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 203.0,
+          "p95": 3062.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "O03",
+      "categories": [
+        "multi_step",
+        "missing_detail",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 2,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4645,
+        "output_tokens": 30,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 2,
+          "p50": 31.0,
+          "p95": 11891.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 422.0,
+          "p95": 4671.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "AREA_REQUIRED": 1,
+          "OUTAGE_ACTIVE": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 1,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-001.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4696,
+        "output_tokens": 93,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 19766.0,
+          "p95": 19766.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 250.0,
+          "p95": 13969.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 2,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-002.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4696,
+        "output_tokens": 93,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 16047.0,
+          "p95": 16047.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 187.0,
+          "p95": 13000.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    },
+    {
+      "id": "M02",
+      "categories": [
+        "multi_request",
+        "lookup"
+      ],
+      "dataset": "seed",
+      "interpreter": "ollama",
+      "repeat": 3,
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-003.jsonl",
+      "bill_review": "on",
+      "mode": "react",
+      "row_type": "case",
+      "end_state": [
+        {
+          "sql": "SELECT COUNT(*) FROM readings JOIN meters USING (meter_id) WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 1,
+          "actual": 1,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM service_episodes WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM reading_operations WHERE customer_id = ?",
+          "params": [
+            "C001"
+          ],
+          "expect": 0,
+          "actual": 0,
+          "pass": true
+        }
+      ],
+      "metrics": {
+        "turn_count": 1,
+        "llm_calls": 15,
+        "llm_calls_by_purpose": {
+          "token_count": 14,
+          "interpret": 1
+        },
+        "input_tokens": 4696,
+        "output_tokens": 93,
+        "llm_calls_without_input_tokens": 0,
+        "llm_calls_without_output_tokens": 0,
+        "turn_latency_ms": {
+          "count": 1,
+          "p50": 16047.0,
+          "p95": 16047.0
+        },
+        "llm_call_latency_ms": {
+          "count": 15,
+          "p50": 188.0,
+          "p95": 12968.0
+        },
+        "tools": {
+          "get_outage": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          },
+          "get_bill": {
+            "attempts": 1,
+            "failures": 0,
+            "retries": 0,
+            "circuit_openings": 0,
+            "blocked": 0
+          }
+        },
+        "outcome_codes": {
+          "OUTAGE_ACTIVE": 1,
+          "BILL_FOUND": 1
+        }
+      },
+      "manual_checks": [],
+      "status": "pass",
+      "pass": true,
+      "mismatches": []
+    }
+  ]
+}

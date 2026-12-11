@@ -1,0 +1,268 @@
+{
+  "assumptions": {
+    "customers": 200000,
+    "daily_contact_rate": 0.015,
+    "days": 30,
+    "concurrency": 1,
+    "daily_conversations": 3000.0,
+    "turn_basis": "Audited turn groups per end-to-end case and repeat",
+    "usage_fields": [
+      "input_tokens",
+      "output_tokens",
+      "total_duration_ns"
+    ],
+    "usage_event": "llm_call",
+    "scenario": "Synthetic electricity customer desk"
+  },
+  "price_sources": {
+    "currency": "USD",
+    "hosted": [
+      {
+        "model": "GPT-5.4 mini",
+        "input_per_million_usd": "0.75",
+        "output_per_million_usd": "4.50",
+        "accessed": "2026-12-11",
+        "url": "https://developers.openai.com/api/docs/models/gpt-5.4-mini"
+      },
+      {
+        "model": "Claude Haiku 5.5",
+        "input_per_million_usd": "0.10",
+        "output_per_million_usd": "0.50",
+        "pricing_tier": "Up to 100,000 input tokens per request",
+        "accessed": "2026-12-11",
+        "url": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "self_hosted": {
+      "service": "DigitalOcean regular CPU-Optimized Droplet, 4 vCPUs and 8 GiB RAM",
+      "hourly_usd": "0.12500",
+      "monthly_cap_usd": "84.00",
+      "accessed": "2026-12-11",
+      "url": "https://www.digitalocean.com/pricing/droplets"
+    }
+  },
+  "configurations": {
+    "qwen-baseline": {
+      "audit_directory": "../../models/frozen-v5/qwen-baseline/test-plan/audit",
+      "metrics": {
+        "audit_files": 6,
+        "turns": 9,
+        "turns_per_conversation": 1.5,
+        "llm_calls": 90,
+        "llm_calls_per_turn": 10.0,
+        "llm_calls_per_turn_by_purpose": {
+          "token_count": 9.333333333333334,
+          "interpret": 0.6666666666666666
+        },
+        "turns_without_llm": 3,
+        "input_tokens": 28023,
+        "output_tokens": 369,
+        "input_tokens_per_turn": 3113.6666666666665,
+        "output_tokens_per_turn": 41.0,
+        "compute_seconds_per_turn": 8.739046766666668,
+        "calls_without_input_tokens": 0,
+        "calls_without_output_tokens": 0,
+        "calls_without_duration": 0,
+        "turn_latency_ms": {
+          "count": 9,
+          "p50": 10219.0,
+          "p95": 19766.0
+        },
+        "model_load_ms": {
+          "count": 6,
+          "p50": 30.565,
+          "p95": 63.6528
+        },
+        "output_tokens_per_second": 6.194034319079484,
+        "max_generation_input_tokens": 2334,
+        "budget_excesses": 0,
+        "compute_ns": 78651420900,
+        "audit_sources": [
+          {
+            "name": "O03-001.jsonl",
+            "sha256": "3cca5295110d791e2b9951c80dd846b62acf104e86f6671c1ba8688f47486a01"
+          },
+          {
+            "name": "O03-002.jsonl",
+            "sha256": "09a8a857c1e7045dc8e8fd8890cc55a285cb25b187a0c48d57b5644ff5e5e79c"
+          },
+          {
+            "name": "O03-003.jsonl",
+            "sha256": "a6f0f0a1d9e2e6190a9bc49721336a870d0cfbc3085071426c91d393233c1288"
+          },
+          {
+            "name": "M02-001.jsonl",
+            "sha256": "7f86daea979c010adc2d0290fc22388245f78a66ea31b8be60e616b7e1cc96c8"
+          },
+          {
+            "name": "M02-002.jsonl",
+            "sha256": "a62a13bf1d413f102d195c62b15fb16980bd1e2f778c7abae95601ad0c0ff3d0"
+          },
+          {
+            "name": "M02-003.jsonl",
+            "sha256": "0dccfa4aa03b606a55725cd981c4784c2bc8c9c9da0e433ea1ebf58661a18448"
+          }
+        ]
+      },
+      "incomplete_provider_metrics": false,
+      "projections": {
+        "0.5": {
+          "monthly_conversations": 45000.0,
+          "monthly_turns": 67500.0,
+          "estimated_input_tokens": 210172500.0,
+          "estimated_output_tokens": 2767500.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "170.08",
+            "Claude Haiku 5.5": "22.40"
+          },
+          "server_hours": 163.857126875,
+          "metered_compute_equivalent_usd": "20.48",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        },
+        "1": {
+          "monthly_conversations": 90000.0,
+          "monthly_turns": 135000.0,
+          "estimated_input_tokens": 420345000.0,
+          "estimated_output_tokens": 5535000.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "340.17",
+            "Claude Haiku 5.5": "44.80"
+          },
+          "server_hours": 327.71425375,
+          "metered_compute_equivalent_usd": "40.96",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        },
+        "2": {
+          "monthly_conversations": 180000.0,
+          "monthly_turns": 270000.0,
+          "estimated_input_tokens": 840690000.0,
+          "estimated_output_tokens": 11070000.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "680.33",
+            "Claude Haiku 5.5": "89.60"
+          },
+          "server_hours": 655.4285075,
+          "metered_compute_equivalent_usd": "81.93",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        }
+      }
+    },
+    "qwen-cache": {
+      "audit_directory": "../../models/frozen-v5/qwen-cache/test-plan/audit",
+      "metrics": {
+        "audit_files": 6,
+        "turns": 9,
+        "turns_per_conversation": 1.5,
+        "llm_calls": 42,
+        "llm_calls_per_turn": 4.666666666666667,
+        "llm_calls_per_turn_by_purpose": {
+          "token_count": 4.0,
+          "interpret": 0.6666666666666666
+        },
+        "turns_without_llm": 3,
+        "input_tokens": 27912,
+        "output_tokens": 321,
+        "input_tokens_per_turn": 3101.3333333333335,
+        "output_tokens_per_turn": 35.666666666666664,
+        "compute_seconds_per_turn": 6.237286766666667,
+        "calls_without_input_tokens": 0,
+        "calls_without_output_tokens": 0,
+        "calls_without_duration": 0,
+        "turn_latency_ms": {
+          "count": 9,
+          "p50": 4375.0,
+          "p95": 14453.0
+        },
+        "model_load_ms": {
+          "count": 6,
+          "p50": 16.8931,
+          "p95": 38.3086
+        },
+        "output_tokens_per_second": 6.739780913607336,
+        "max_generation_input_tokens": 2334,
+        "budget_excesses": 0,
+        "compute_ns": 56135580900,
+        "audit_sources": [
+          {
+            "name": "O03-001.jsonl",
+            "sha256": "5cea39d90f2ad349d0f9dbf12f37e3d91dd4a26542f871cc113874cbb26beba8"
+          },
+          {
+            "name": "O03-002.jsonl",
+            "sha256": "01cbe6905ff73e7bdcca336a4c894c57a5438c98a696574715f8461afc3d9781"
+          },
+          {
+            "name": "O03-003.jsonl",
+            "sha256": "7e0bfdbbe644725765d4781ae841f75b0d78304d93a18aae97f897ef93bf65a2"
+          },
+          {
+            "name": "M02-001.jsonl",
+            "sha256": "cbb29d2937e90a7e1947f4235cbdbdfe88dc23a61f4508f38ffc28ae87610b4e"
+          },
+          {
+            "name": "M02-002.jsonl",
+            "sha256": "ab658335b0df49f2786b4c6276327ecfb4fa7ef63cdd0a0c1219cc33a0b1af8b"
+          },
+          {
+            "name": "M02-003.jsonl",
+            "sha256": "1d0ba9e8f3e47b13107cc43107743a95a46895d500a69a0ff6759b586ecf70da"
+          }
+        ]
+      },
+      "incomplete_provider_metrics": false,
+      "projections": {
+        "0.5": {
+          "monthly_conversations": 45000.0,
+          "monthly_turns": 67500.0,
+          "estimated_input_tokens": 209340000.0,
+          "estimated_output_tokens": 2407500.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "167.84",
+            "Claude Haiku 5.5": "22.14"
+          },
+          "server_hours": 116.949126875,
+          "metered_compute_equivalent_usd": "14.62",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        },
+        "1": {
+          "monthly_conversations": 90000.0,
+          "monthly_turns": 135000.0,
+          "estimated_input_tokens": 418680000.0,
+          "estimated_output_tokens": 4815000.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "335.68",
+            "Claude Haiku 5.5": "44.28"
+          },
+          "server_hours": 233.89825375,
+          "metered_compute_equivalent_usd": "29.24",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        },
+        "2": {
+          "monthly_conversations": 180000.0,
+          "monthly_turns": 270000.0,
+          "estimated_input_tokens": 837360000.0,
+          "estimated_output_tokens": 9630000.0,
+          "hosted_equivalent_usd": {
+            "GPT-5.4 mini": "671.36",
+            "Claude Haiku 5.5": "88.55"
+          },
+          "server_hours": 467.7965075,
+          "metered_compute_equivalent_usd": "58.47",
+          "always_on_monthly_minimum_usd": "84.00",
+          "always_on_servers_at_average_load": 1,
+          "always_on_fleet_usd": "84.00"
+        }
+      }
+    }
+  }
+}

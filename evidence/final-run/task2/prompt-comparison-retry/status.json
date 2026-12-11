@@ -1,0 +1,8 @@
+{
+  "run_id": "task2/prompt-comparison-retry",
+  "started_utc": "2026-12-11T02:22:56+00:00",
+  "finished_utc": "2026-12-11T02:24:38+00:00",
+  "duration_seconds": 102.154,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task2\\prompt-comparison-retry\\command.txt"
+}

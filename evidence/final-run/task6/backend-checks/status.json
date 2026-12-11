@@ -1,0 +1,8 @@
+{
+  "run_id": "task6/backend-checks",
+  "started_utc": "2026-12-10T21:50:30+00:00",
+  "finished_utc": "2026-12-10T21:50:33+00:00",
+  "duration_seconds": 2.785,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\task6\\backend-checks\\command.txt"
+}

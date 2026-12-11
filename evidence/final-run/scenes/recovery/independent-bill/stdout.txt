@@ -1,0 +1,2 @@
+{"event": "session_started", "session_id": "7e11e53fdec4414594ec253c7399c2e9", "failure_rate": 0.0, "failure_seed": 34}
+{"event": "reply", "session_id": "7e11e53fdec4414594ec253c7399c2e9", "turn_index": 1, "text": "Bill B2026112453076000 for 2026-11. Net payable INR 577.00, PAID, due 2026-11-25. Current bill INR 577.15, arrears INR 0.00, tax INR 84.96, subsidy INR 856.61, and consumption of 160 kWh.", "outcomes": ["BILL_FOUND"]}

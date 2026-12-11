@@ -1,0 +1,11 @@
+C:\Users\rohit\AppData\Local\Programs\Python\Python312\python.exe -B -c "
+import json,sys
+from pathlib import Path
+from service_mate.db import open_db
+db, customer, day = sys.argv[1:]
+with open_db(Path(db)) as c:
+    readings = c.execute('SELECT count(*) FROM readings r JOIN meters m USING(meter_id) WHERE m.customer_id=? AND r.reading_date=?',(customer,day)).fetchone()[0]
+    states = c.execute('SELECT state FROM reading_operations WHERE customer_id=? AND reading_date=? ORDER BY rowid',(customer,day))
+    circuits = c.execute('SELECT tool_name,state,consecutive_failures FROM tool_circuits ORDER BY tool_name')
+    print(json.dumps({\"date\":day,\"readings\":readings,\"operations\":[r[0] for r in states],\"circuits\":[dict(r) for r in circuits]}))
+" C:\Users\rohit\Desktop\BITS_WILP\3rdSem\ConvAI\Assignment\SEM3_ConversationalAI_Assignment_1\runtime\final-v34\scenes\retry.sqlite 2453076000 2026-11-21

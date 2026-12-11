@@ -1,0 +1,8 @@
+{
+  "run_id": "unit-tests",
+  "started_utc": "2026-12-10T21:19:41+00:00",
+  "finished_utc": "2026-12-10T21:20:16+00:00",
+  "duration_seconds": 34.685,
+  "exit_code": 0,
+  "command": "evidence\\final-run\\unit-tests\\command.txt"
+}

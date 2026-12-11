@@ -1,0 +1,79 @@
+{
+  "confirmation": true,
+  "retry": true,
+  "outage_circuit_independent_bill": true,
+  "memory_across_processes": true,
+  "reading_rows_before": 0,
+  "reading_rows_pending": 0,
+  "reading_rows_after": 1,
+  "retry_backend_attempts": [
+    "FAILED",
+    "SUCCESS"
+  ],
+  "retry_outcomes": [
+    [
+      "READING_CONFIRMATION_REQUIRED"
+    ],
+    [
+      "READING_SUBMITTED"
+    ],
+    [
+      "READING_RECEIPT_FOUND"
+    ]
+  ],
+  "dated_session_ids": [
+    "2743cee6184b4244a40dc8f66d3cdb97",
+    "91ca471acc8d4c858e39580bc3a33135",
+    "946401e266d043c484989f14173d9dc4"
+  ],
+  "dated_outcomes": [
+    [
+      [
+        "MEMORY_CONSENT_REQUIRED"
+      ],
+      [
+        "MEMORY_SAVED"
+      ],
+      [
+        "READING_CONFIRMATION_REQUIRED"
+      ],
+      [
+        "READING_SUBMITTED"
+      ]
+    ],
+    [
+      [
+        "MEMORY_RECALL"
+      ],
+      [
+        "OUTAGE_ACTIVE"
+      ],
+      [
+        "MEMORY_RECALL"
+      ],
+      [
+        "MEMORY_CONSENT_REQUIRED"
+      ],
+      [
+        "MEMORY_SAVED"
+      ]
+    ],
+    [
+      [
+        "MEMORY_RECALL"
+      ],
+      [
+        "MEMORY_CONSENT_REQUIRED"
+      ],
+      [
+        "MEMORY_DELETED"
+      ],
+      [
+        "MEMORY_RECALL"
+      ],
+      [
+        "AREA_REQUIRED"
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,443 @@
+{
+  "turn_count": 27,
+  "turns": [
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\M02-001.jsonl",
+      "session_id": "b93d486e329146c2b3d482ec57425334",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4550,
+      "output_tokens": 55,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 18344.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\M02-002.jsonl",
+      "session_id": "18ae3fd7d4a64945bba323dd92015ad2",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4550,
+      "output_tokens": 55,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 13656.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\M02-003.jsonl",
+      "session_id": "6d3a0036937549b3bd98a0f935649108",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4550,
+      "output_tokens": 55,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 14032.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "77f96cd2f7cf428e921e115678259fa0",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4499,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 44656.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "77f96cd2f7cf428e921e115678259fa0",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "6790415825114ddabf697a40e22db1dd",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4499,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 15234.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "6790415825114ddabf697a40e22db1dd",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 62.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "8dc206f8eed54228bc3fb0302a60bf96",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4499,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 13485.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\llama-baseline\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "8dc206f8eed54228bc3fb0302a60bf96",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 32.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-001.jsonl",
+      "session_id": "daa39f4ee7ca42d6ac041e9c0d1dd600",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4696,
+      "output_tokens": 93,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 19766.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-002.jsonl",
+      "session_id": "d49a5ead2f9a4e14b596ac2a1d5561f6",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4696,
+      "output_tokens": 93,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16047.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\M02-003.jsonl",
+      "session_id": "f0a08f371a16491795605e9c46a79b84",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4696,
+      "output_tokens": 93,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16047.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "2ccf6c98cc62404d8f646bc8ef990e80",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4645,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 10219.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "2ccf6c98cc62404d8f646bc8ef990e80",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "261c9f569f6c48bc8f50b702a1f56658",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4645,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 6906.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "261c9f569f6c48bc8f50b702a1f56658",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 15.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "fbb2ee8d81ce40ac94dce99b21baa268",
+      "turn_index": 1,
+      "llm_calls": 15,
+      "llm_calls_by_purpose": {
+        "token_count": 14,
+        "interpret": 1
+      },
+      "input_tokens": 4645,
+      "output_tokens": 30,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 11891.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-baseline\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "fbb2ee8d81ce40ac94dce99b21baa268",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 31.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\M02-001.jsonl",
+      "session_id": "fa31f71007bb4919a9ddc8f25d937774",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4671,
+      "output_tokens": 85,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 13953.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\M02-002.jsonl",
+      "session_id": "d1c8b5c3a672421e8fa80183184b6cca",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4671,
+      "output_tokens": 85,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 14031.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\M02-003.jsonl",
+      "session_id": "dd8602ac36ef4d15a7e1ef36c88e0bb9",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4671,
+      "output_tokens": 85,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 14453.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "4c46abf8cb4142e39804bc3515fcadcb",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4633,
+      "output_tokens": 22,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 5875.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-001.jsonl",
+      "session_id": "4c46abf8cb4142e39804bc3515fcadcb",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "875ab7f459c0455b846fb300a0d4e472",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4633,
+      "output_tokens": 22,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 4375.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-002.jsonl",
+      "session_id": "875ab7f459c0455b846fb300a0d4e472",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 16.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "0447b30f307e40c2b71bd5da7c5c9c57",
+      "turn_index": 1,
+      "llm_calls": 7,
+      "llm_calls_by_purpose": {
+        "token_count": 6,
+        "interpret": 1
+      },
+      "input_tokens": 4633,
+      "output_tokens": 22,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 4344.0
+    },
+    {
+      "audit_file": "C:\\Users\\rohit\\Desktop\\BITS_WILP\\3rdSem\\ConvAI\\Assignment\\SEM3_ConversationalAI_Assignment_1\\evidence\\final-run\\task5\\models\\raw\\models\\frozen-v5\\qwen-cache\\test-plan\\audit\\O03-003.jsonl",
+      "session_id": "0447b30f307e40c2b71bd5da7c5c9c57",
+      "turn_index": 2,
+      "llm_calls": 0,
+      "llm_calls_by_purpose": {},
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "llm_calls_without_input_tokens": 0,
+      "llm_calls_without_output_tokens": 0,
+      "latency_ms": 0.0
+    }
+  ],
+  "llm_calls": 222,
+  "llm_calls_by_purpose": {
+    "token_count": 204,
+    "interpret": 18
+  },
+  "input_tokens": 83082,
+  "output_tokens": 945,
+  "llm_calls_without_input_tokens": 0,
+  "llm_calls_without_output_tokens": 0,
+  "turn_latency_ms": {
+    "count": 27,
+    "p50": 10219.0,
+    "p95": 19766.0
+  },
+  "llm_call_latency_ms": {
+    "count": 222,
+    "p50": 234.0,
+    "p95": 6734.0
+  },
+  "tools": {
+    "get_outage": {
+      "attempts": 18,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    },
+    "get_bill": {
+      "attempts": 9,
+      "failures": 0,
+      "retries": 0,
+      "circuit_openings": 0,
+      "blocked": 0
+    }
+  },
+  "outcome_codes": {
+    "OUTAGE_ACTIVE": 18,
+    "BILL_FOUND": 9,
+    "AREA_REQUIRED": 9
+  },
+  "audit_files": [
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/M02-001.jsonl",
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/M02-002.jsonl",
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/M02-003.jsonl",
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/O03-001.jsonl",
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/O03-002.jsonl",
+    "task5/models/raw/models/frozen-v5/llama-baseline/test-plan/audit/O03-003.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/M02-001.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/M02-002.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/M02-003.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/O03-001.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/O03-002.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-baseline/test-plan/audit/O03-003.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/M02-001.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/M02-002.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/M02-003.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/O03-001.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/O03-002.jsonl",
+    "task5/models/raw/models/frozen-v5/qwen-cache/test-plan/audit/O03-003.jsonl"
+  ]
+}
