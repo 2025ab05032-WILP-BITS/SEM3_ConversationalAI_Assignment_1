@@ -12,6 +12,7 @@ EXAMPLE = "My November bill looks wrong. You missed 42 units."
 
 
 def show() -> None:
+    """Render the bill review screen and keep its conversation scoped to the active customer session."""
     session = st.session_state["customer_session"]
     if st.session_state.get("bill_review_scope") != session.session_id:
         st.session_state["bill_review_scope"] = session.session_id
@@ -25,6 +26,7 @@ def show() -> None:
     transcript = st.session_state["bill_review_transcript"]
 
     def send(text: str) -> None:
+        """Send a request to the review session, append its reply, and refresh the chat."""
         try:
             reply = conversation.turn(text).text
         except OSError:

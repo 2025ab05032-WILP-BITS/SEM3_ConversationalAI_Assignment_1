@@ -12,10 +12,12 @@ from ui.backend import CustomerSession
 
 
 def run(database: Path, logs: Path, day: date, phase: int) -> dict:
+    """Run one dated phase of the preference lifecycle against a shared database."""
     session = CustomerSession(database, logs, "2453076000", day, failure_rate=0.0)
     checks = []
 
     def exercise(label: str, text: str, expected: tuple[str, ...], plan=None, *, approval=None):
+        """Send a phase request and record its result only if the expected outcome matched."""
         reply = session.turn(text, plan, approval=approval)
         ok = reply.outcomes == expected
         checks.append({"step": label, "outcomes": list(reply.outcomes), "pass": ok})
@@ -83,6 +85,7 @@ def run(database: Path, logs: Path, day: date, phase: int) -> dict:
 
 
 def main() -> None:
+    """Run the requested dated memory phase and emit its results."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--logs", type=Path, required=True)

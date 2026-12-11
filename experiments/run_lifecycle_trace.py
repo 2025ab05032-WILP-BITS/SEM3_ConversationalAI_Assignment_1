@@ -29,6 +29,7 @@ SCENARIOS = ("simple-lookup", "conditional-plan", "confirmed-reading", "failure-
 
 
 def run_cli(arguments, *, input_text=None, timeout=360):
+    """Invoke the ServiceMate CLI and capture its output for the evidence run."""
     return subprocess.run(
         [sys.executable, "-B", "-m", "service_mate", *arguments], cwd=ROOT, encoding="utf-8",
         input=input_text, capture_output=True, check=True, timeout=timeout,
@@ -36,6 +37,7 @@ def run_cli(arguments, *, input_text=None, timeout=360):
 
 
 def import_fixture(database):
+    """Import the billing and outage fixtures into the scenario database."""
     run_cli([
         "import-billing", "--db", str(database), "--csv", "data/Sample_billing_data_45.csv",
         "--service-data", "data/service_areas_outages.json", "--period", "2026-11",
@@ -45,6 +47,7 @@ def import_fixture(database):
 
 
 def reading_value(database):
+    """Pick a plausible new meter reading based on the customer's latest saved value."""
     with open_db(database) as connection:
         latest = connection.execute(
             "SELECT r.value_kwh FROM readings AS r JOIN meters AS m USING (meter_id) "
@@ -57,6 +60,7 @@ def reading_value(database):
 
 
 def verify_reading(database, value):
+    """Verify that the confirmed scenario saved exactly one reading with the expected value."""
     with open_db(database) as connection:
         count = connection.execute(
             "SELECT count(*) FROM readings AS r JOIN meters AS m USING (meter_id) "
@@ -69,6 +73,7 @@ def verify_reading(database, value):
 
 
 def scenario_messages(name, value, *, alternate=False):
+    """Supply the customer messages for a lifecycle scenario and its alternate wording."""
     if name == "simple-lookup":
         return ["Show my latest bill."]
     if name == "conditional-plan":
@@ -83,6 +88,7 @@ def scenario_messages(name, value, *, alternate=False):
 
 
 def accept_scenario(name, replies, events):
+    """Check whether the replies and audit events show that the scenario reached its expected outcome."""
     outcomes = [reply["outcomes"] for reply in replies]
     if name == "simple-lookup":
         return outcomes == [["BILL_FOUND"]]
@@ -98,6 +104,7 @@ def accept_scenario(name, replies, events):
 
 
 def capture(messages, database, audit, model, name):
+    """Run a live chat scenario and verify that its CLI output agrees with the audit trace."""
     arguments = [
         "chat", "--db", str(database), "--customer", ACCOUNT, "--date", SESSION_DAY, "--model", model,
         "--mode", "react", "--io", "jsonl", "--failure-rate", "0", "--log", str(audit),
@@ -145,6 +152,7 @@ def capture_guided_failure(text, database, audit, model, url):
 
 
 def shown(value):
+    """Format report values, including absent and fractional measurements."""
     if value is None:
         return "—"
     if isinstance(value, float):
@@ -153,11 +161,13 @@ def shown(value):
 
 
 def row(turn, phase, detail, outcome=None, call=None, tokens_in=None, tokens_out=None, elapsed=None):
+    """Assemble and escape one row of the lifecycle report table."""
     values = (turn, phase, detail, outcome, call, tokens_in, tokens_out, elapsed)
     return "| " + " | ".join(shown(value).replace("|", r"\|").replace("\n", " ") for value in values) + " |"
 
 
 def event_rows(events):
+    """Convert structured audit events into timeline rows grouped by turn and call."""
     phases = {event["call_id"]: event.get("purpose") for event in events if event["event"] == "model_start"}
     for event in events:
         kind = event["event"]
@@ -194,6 +204,7 @@ def event_rows(events):
 
 
 def render(name, metadata, messages, replies, events, audit):
+    """Build the Markdown evidence for a scenario from its conversation and audit events."""
     session = next(event for event in events if event["event"] == "session_started")
     model_calls = [event for event in events if event["event"] == "llm_call"]
     turns = [event for event in events if event["event"] == "reply"]
@@ -238,6 +249,7 @@ def render(name, metadata, messages, replies, events, audit):
 
 
 def run(args):
+    """Run the selected lifecycle scenarios on isolated databases and write the verified evidence."""
     model = resolve_default_model()
     url = os.environ.get("OLLAMA_BASE_URL") or DEFAULT_URL
     models = _request(url, "/api/tags", timeout=10).get("models", [])
@@ -299,6 +311,7 @@ def run(args):
 
 
 def main():
+    """Read the output and scenario options for the lifecycle capture."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUTPUT)

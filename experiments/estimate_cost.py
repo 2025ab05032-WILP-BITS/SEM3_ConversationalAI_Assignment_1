@@ -16,6 +16,7 @@ SCALE = (Decimal("0.5"), Decimal("1"), Decimal("2"))
 
 
 def read_usage(folder):
+    """Read completed case identities and measured token and compute usage for the cost projection."""
     cases = [json.loads(line) for line in (folder / "results.jsonl").read_bytes().splitlines()]
     keys = {(row["id"], row["repeat"]): audit_name(row) for row in cases
             if row["row_type"] == "case" and row["status"] in {"pass", "fail"}}
@@ -34,10 +35,12 @@ def read_usage(folder):
 
 
 def decimal_money(value):
+    """Round a Decimal cost to two places for the report."""
     return format(value.quantize(Decimal("0.01")), "f")
 
 
 def project(metrics, prices, daily, days, concurrency):
+    """Project monthly token and server costs from measured usage and pricing assumptions."""
     count = Decimal(metrics["turns"])
     conversations = daily * days
     turns = conversations * count / metrics["audit_files"]
@@ -65,6 +68,7 @@ def project(metrics, prices, daily, days, concurrency):
 
 
 def render(result):
+    """Turn the cost projections and assumptions into a Markdown report."""
     assumptions = result["assumptions"]
     prices = result["price_sources"]
     labels = [rate["model"] for rate in prices["hosted"]]
@@ -105,6 +109,7 @@ def render(result):
 
 
 def run(args):
+    """Compare matching baseline and cached runs and write their cost projections."""
     prices = json.loads(args.prices.read_text(encoding="utf-8"))
     source = RESULTS / "models" / args.model_run
     configurations = {}
@@ -143,6 +148,7 @@ def run(args):
 
 
 def decimal_argument(text):
+    """Convert a pricing argument to Decimal and report invalid input through argparse."""
     try:
         return Decimal(text)
     except InvalidOperation as error:
@@ -150,6 +156,7 @@ def decimal_argument(text):
 
 
 def main():
+    """Read the model-run and pricing options for the cost report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-run", required=True)
     parser.add_argument("--run-id", required=True)

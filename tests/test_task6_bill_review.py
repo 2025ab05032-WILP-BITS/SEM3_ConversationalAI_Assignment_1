@@ -24,11 +24,13 @@ class ScriptedReview:
     settings = ModelSettings(prompt="v5")
 
     def complete(self, text, *, repair_code, timeout):
+        # Supply the structured bill review plan used in the agent test.
         return ModelResult(PLAN)
 
 
 class BillReviewTask6Tests(unittest.TestCase):
     def setUp(self):
+        # Seed a separate database for each bill review feature test.
         RUNTIME.mkdir(exist_ok=True)
         folder = TemporaryDirectory(dir=RUNTIME)
         self.addCleanup(folder.cleanup)
@@ -36,12 +38,14 @@ class BillReviewTask6Tests(unittest.TestCase):
         initialize_db(self.database)
 
     def test_grounded_claim_rejects_invented_usage(self):
+        # Check that a review claim accepts usage stated by the customer and rejects an invented amount.
         plan, = parse_plan(PLAN, CLAIM, frozenset())
         self.assertEqual((plan.kind, plan.bill_id, plan.claimed_units), (IntentKind.BILL_REVIEW, "B101", 42))
         with self.assertRaisesRegex(PlanError, "UNGROUNDED_ARGUMENT"):
             parse_plan(PLAN, "My bill B101 is missing 23 kWh.", frozenset())
 
     def test_confirmed_review_is_idempotent_and_retrievable_only_by_owner(self):
+        # Verify that explicit approval produces one review and only its owner can retrieve it.
         with write_database(self.database) as (conn, _):
             stream = StringIO()
             agent = Agent(conn, "C001", DAY, ScriptedReview(), AuditLog(stream, "reviews"))
@@ -68,6 +72,7 @@ class BillReviewTask6Tests(unittest.TestCase):
             self.assertEqual(attempt_tools, {"get_bill", "file_bill_review", "get_bill_review"})
 
     def test_feature_off_maps_structured_and_direct_requests_to_unsupported(self):
+        # Check that disabling reviews makes both model and direct requests unsupported without saving a review.
         with write_database(self.database) as (conn, _):
             agent = Agent(conn, "C001", DAY, ScriptedReview(), AuditLog(StringIO(), "off"), bill_review_enabled=False)
             self.assertEqual(agent.turn(CLAIM, force_model=True).outcomes, ("UNSUPPORTED",))

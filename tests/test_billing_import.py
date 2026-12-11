@@ -39,14 +39,17 @@ MEMORY_TABLES = ("conversation_turns", "customer_preferences", "pending_preferen
 
 
 def _element(parent, ns, tag):
+    # Add a namespaced child to the ODS fixture XML.
     return ET.SubElement(parent, f"{{{NS[ns]}}}{tag}")
 
 
 def _set(cell, ns, key, value):
+    # Write a namespaced attribute on a fixture cell or element.
     cell.set(f"{{{NS[ns]}}}{key}", str(value))
 
 
 def _workbook(path, *records):
+    # Package the fixture rows into a minimal ODS billing workbook.
     root = ET.Element(f"{{{NS['office']}}}document-content")
     body = _element(root, "office", "body")
     spreadsheet = _element(body, "office", "spreadsheet")
@@ -75,6 +78,7 @@ def _workbook(path, *records):
 
 class BillingImportTests(unittest.TestCase):
     def setUp(self):
+        # Make a temporary database path and workbook for the import tests.
         runtime = Path(__file__).resolve().parents[1] / "runtime"
         runtime.mkdir(exist_ok=True)
         temporary = TemporaryDirectory(prefix="billing-test-", dir=runtime)
@@ -85,10 +89,12 @@ class BillingImportTests(unittest.TestCase):
         self.ods = self.directory / "billing.ods"
 
     def load(self, **changes):
+        # Import the fixture with its default dates and any per-test overrides.
         options = {"period": PERIOD, "due": DUE, "previous": PREVIOUS, "present": PRESENT}
         return import_billing(self.database, self.ods, **(options | changes))
 
     def test_csv_and_service_data_build_a_repeatable_working_database(self):
+        # Import the CSV and service data twice and check that the database is ready for use without duplicate rows.
         data = Path(__file__).resolve().parents[1] / "data"
         arguments = [
             "import-billing", "--db", str(self.database),
@@ -114,6 +120,7 @@ class BillingImportTests(unittest.TestCase):
             self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_chat_upgrades_an_imported_v2_database_and_accepts_its_area_codes(self):
+        # Check that opening chat upgrades an imported version 2 database and recognizes its fixture area codes.
         csv_path = Path(__file__).resolve().parents[1] / "data" / "Sample_billing_data_45.csv"
         import_billing(
             self.database, csv_path, csv_input=True,
@@ -171,6 +178,7 @@ class BillingImportTests(unittest.TestCase):
             self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_import_preserves_the_ledger_and_supports_existing_tools(self):
+        # Check that the imported source values remain available alongside the existing bill and outage tools.
         _workbook(self.ods, SOURCE_VALUES)
         self.assertEqual(self.load().rows, 1)
         self.assertTrue(self.load().already_loaded)
@@ -197,6 +205,7 @@ class BillingImportTests(unittest.TestCase):
             self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_import_conflict_rolls_back_all_records(self):
+        # Check that an import constraint failure rolls back the whole snapshot.
         initialize_db(self.database)
         _workbook(self.ods, SOURCE_VALUES, SOURCE_VALUES | {"source_serial": 2})
         for reset in (False, True):
@@ -209,6 +218,7 @@ class BillingImportTests(unittest.TestCase):
                     self.assertEqual(connection.execute("SELECT count(*) FROM billing_ledger").fetchone()[0], 0)
 
     def test_reset_clears_runtime_data_and_reloads_the_snapshot(self):
+        # Verify that a reset clears runtime records and restores the original imported billing data.
         _workbook(self.ods, SOURCE_VALUES)
         self.load()
         with closing(sqlite3.connect(self.database)) as connection, connection:
@@ -230,12 +240,14 @@ class BillingImportTests(unittest.TestCase):
             self.assertEqual(get_bill(connection, "0012345678", PRESENT).data.amount_paise, 57700)
 
     def test_import_does_not_change_dates_for_an_existing_snapshot(self):
+        # Reject an attempt to load the same snapshot using different dates.
         _workbook(self.ods, SOURCE_VALUES)
         self.load()
         with self.assertRaisesRegex(BillingImportError, "already loaded with different dates"):
             self.load(due=date(2026, 11, 28))
 
     def test_legacy_database_migrates_without_losing_bills(self):
+        # Upgrade a legacy database and check that its original bills and foreign keys survive.
         connection = sqlite3.connect(self.database)
         with connection:
             for statement in SCHEMA:

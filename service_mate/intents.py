@@ -76,11 +76,13 @@ class PlanError(ValueError):
     """An invalid model response, identified by a safe code."""
 
     def __init__(self, code: str):
+        """Keep the validation code available for audit events and prompt repair."""
         super().__init__(code)
         self.code = code
 
 
 def _unique_object(pairs):
+    """Reject repeated JSON keys before their values can be overwritten."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -90,6 +92,7 @@ def _unique_object(pairs):
 
 
 def _normalized_arg(key: str, value: object) -> str:
+    """Validate a plan's text argument and convert it to its canonical form."""
     if not isinstance(value, str) or len(value) > 40:
         raise PlanError("INVALID_ARGUMENT")
     try:
@@ -100,10 +103,12 @@ def _normalized_arg(key: str, value: object) -> str:
 
 
 def _text_has(value, text):
+    """Check for the value as a standalone token in the customer's message."""
     return re.search(rf"(?<![\w-]){re.escape(value)}(?![\w-])", text, re.I) is not None
 
 
 def _grounded_arg(key, value, text, known_areas, memory_sources):
+    """Check that a model argument is supported by the message or an allowed memory source."""
     normalized = _normalized_arg(key, value)
     if _text_has(normalized, text):
         return normalized, "text"
@@ -116,6 +121,7 @@ def _grounded_arg(key, value, text, known_areas, memory_sources):
 
 
 def _memory_intent(args, text, known_areas):
+    """Validate a requested preference action and convert it into a memory intent."""
     if not isinstance(args, dict) or set(args) - {"action", "key", "value"}:
         raise PlanError("INVALID_ARGUMENT")
     action, key, value = args.get("action"), args.get("key"), args.get("value")
@@ -154,6 +160,7 @@ def _memory_intent(args, text, known_areas):
 
 
 def _dependency(item: dict, earlier: list[Intent], kind: IntentKind) -> Dependency | None:
+    """Resolve a step's condition against an earlier outage lookup in the same plan."""
     if "when" not in item:
         return None
     when = item["when"]
@@ -172,6 +179,7 @@ def _dependency(item: dict, earlier: list[Intent], kind: IntentKind) -> Dependen
 
 
 def _validate_plan(plan: list[Intent], text: str) -> None:
+    """Check the plan against business rules and the conditions expressed by the customer."""
     text = text.replace("\u2019", "'")
     bills = [entry for entry in plan if entry.kind is IntentKind.BILL]
     outages = [entry for entry in plan if entry.kind is IntentKind.OUTAGE]
@@ -210,6 +218,7 @@ def _validate_plan(plan: list[Intent], text: str) -> None:
 
 
 def _decode_plan(raw: str):
+    """Decode the model's JSON under the size limit and reject duplicate keys."""
     if len(raw) > 16000:
         raise PlanError("OUTPUT_TOO_LONG")
     try:
@@ -244,6 +253,7 @@ def unpack_checks(raw: str) -> tuple[str, bool]:
 
 def parse_plan(raw: str, text: str, known_areas: frozenset[str], *, max_intents: int = 3,
                memory_sources: dict | None = None) -> tuple[Intent, ...]:
+    """Turn model output into ordered intents that Agent can run after validation."""
     value = _decode_plan(raw)
     if not isinstance(value, dict) or set(value) != {"intents"}:
         raise PlanError("INVALID_SHAPE")

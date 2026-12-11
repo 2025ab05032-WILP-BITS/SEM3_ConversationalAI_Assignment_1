@@ -44,6 +44,7 @@ SCENARIOS = (
 
 @st.cache_data(ttl=10, show_spinner=False)
 def _installed_models(base_url: str) -> tuple[str, ...]:
+    """Populate the model selector from Ollama, allowing the page to load when Ollama is unavailable."""
     try:
         return list_installed_models(base_url)
     except ModelError:
@@ -51,6 +52,7 @@ def _installed_models(base_url: str) -> tuple[str, ...]:
 
 
 def _session_controls(active: CustomerSession) -> None:
+    """Show controls for the active demo account, model, date, and failure settings."""
     base = st.session_state["demo_database"]
     accounts = st.session_state["demo_accounts"]
     models = _installed_models(active.settings.base_url)
@@ -100,6 +102,7 @@ def _session_controls(active: CustomerSession) -> None:
 
 
 def _run_scenario(name: str, active: CustomerSession) -> dict:
+    """Run a scripted scenario on its own billing snapshot and return the results for display."""
     folder = runtime_root() / "scenarios" / uuid4().hex
     database = folder / "billing.sqlite"
     import_snapshot(database)
@@ -117,6 +120,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
     steps = []
 
     def exercise(text, expected, plan=None, *, approval=None, contains=None, direct_bills=False):
+        """Run one scenario turn and record whether its outcome and reply match expectations."""
         reply = current.turn(text, plan, approval=approval, direct_bills=direct_bills)
         passed = reply.outcomes == expected and (contains is None or contains in reply.text)
         steps.append({"Request": text, "Expected": ", ".join(expected), "Actual": ", ".join(reply.outcomes),
@@ -212,6 +216,7 @@ def _run_scenario(name: str, active: CustomerSession) -> dict:
 
 
 def _tool_timeline(events: list[dict]) -> list[dict]:
+    """Build the timeline from decisions, tool attempts, and receipt reconciliation events."""
     previous = {}
     rows = []
     for event in events:
@@ -234,6 +239,7 @@ def _tool_timeline(events: list[dict]) -> list[dict]:
 
 
 def _audit_view(sessions: list[CustomerSession]) -> None:
+    """Show the combined session trace and offer each audit log for download."""
     events = [event for session in sessions for event in load_rows(session.log)]
     if not events:
         st.info("Run a request to generate an audit trace.")
@@ -266,6 +272,7 @@ def _audit_view(sessions: list[CustomerSession]) -> None:
 
 
 def _scenario_view(active: CustomerSession) -> None:
+    """Render scenario results and let the operator run a circuit recovery probe."""
     st.caption(f"Each run uses a fresh 45-account snapshot. The retry wait is "
                f"{RETRY_DELAY_SECONDS * 1000:.0f} ms and the recovery probe becomes eligible after "
                f"{CIRCUIT_RESET_SECONDS:.0f} seconds.")
@@ -303,6 +310,7 @@ def _scenario_view(active: CustomerSession) -> None:
 
 
 def _history_view(session: CustomerSession, *, key: str, case_id: str | None = None) -> None:
+    """Compare which turns each history policy retains and show the effect on recall and token use."""
     limit = st.slider("Maximum retained turns", min_value=1, max_value=12,
                       value=FIRST_SERVICE_WINDOW, key=f"{key}_limit")
     windows = compare_history(session, limit)
@@ -356,6 +364,7 @@ def _history_view(session: CustomerSession, *, key: str, case_id: str | None = N
 
 
 def _evaluation_view(active: CustomerSession) -> None:
+    """Present recorded prompt and model results alongside the memory and reliability evidence."""
     st.subheader("Recorded prompt and model experiments")
     task2 = ROOT / "experiments" / "results" / "task2"
     summaries = {path.parent.name: path for path in sorted(task2.glob("*/summary.json"))}
@@ -437,6 +446,7 @@ def _evaluation_view(active: CustomerSession) -> None:
 
 
 def show() -> None:
+    """Lay out the demo controls and the scenario, trace, and evaluation tabs."""
     active = st.session_state["customer_session"]
     st.title("Demo & Evidence")
     _session_controls(active)

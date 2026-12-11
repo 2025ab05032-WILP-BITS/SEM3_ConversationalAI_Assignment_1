@@ -7,12 +7,14 @@ from .contracts import Bill, Outcome, Outage, ToolResult
 
 
 def _money(paise: int) -> str:
+    """Format integer paise as an INR amount for terminal and chat replies."""
     rupees, fraction = divmod(abs(paise), 100)
     sign = "-" if paise < 0 else ""
     return f"INR {sign}{rupees}.{fraction:02d}"
 
 
 def display(result: ToolResult, *, structured: bool = False, style=None, session_date=None, area=None) -> str:
+    """Turn a service result into JSON or a customer-facing message."""
     if structured:
         payload = asdict(result.data) if result.data is not None else None
         if isinstance(result.data, Bill) and result.data.breakdown is None:
@@ -58,6 +60,7 @@ def display(result: ToolResult, *, structured: bool = False, style=None, session
 
 
 def react_question(code: str) -> str:
+    """Ask the customer for the field the ReAct plan still needs."""
     return {
         "NEED_AREA": "Which service area should I check?",
         "NEED_VALUE": "What meter reading in kWh should I submit?",
@@ -65,6 +68,7 @@ def react_question(code: str) -> str:
 
 
 def remaining_steps_message(reason: str) -> str:
+    """Explain why the rest of a plan could not run."""
     message = {
         "DEPENDENCY_UNKNOWN": "a required observation could not be verified",
         "TOOL_FAILED_TRY_INDEPENDENT": "a required service was unavailable",
@@ -77,11 +81,13 @@ def remaining_steps_message(reason: str) -> str:
 
 
 def circuit_message(service: str, seconds: int) -> str:
+    """Tell the customer how long to wait before trying an unavailable service again."""
     return (f"The {service} service is temporarily unavailable. Nothing was changed. "
             f"Please try again in about {seconds} seconds.")
 
 
 def lookup_failure_message(service: str, attempts: int) -> str:
+    """Explain that the lookup failed and include the attempt count when available."""
     if attempts <= 0:
         return f"I couldn't reach the {service} service. I have not guessed the result."
     unit = "attempt" if attempts == 1 else "attempts"
@@ -89,6 +95,7 @@ def lookup_failure_message(service: str, attempts: int) -> str:
 
 
 def reading_failure_message(confirmed_absent: bool) -> str:
+    """Explain whether a failed submission was confirmed absent or still needs a receipt check."""
     if not confirmed_absent:
         return "I couldn't confirm whether the reading was saved because the receipt check failed."
     return ("Your reading was not saved because the meter-reading service is unavailable. "
@@ -96,6 +103,7 @@ def reading_failure_message(confirmed_absent: bool) -> str:
 
 
 def cancellation_failure_message(prefix: str | None = None, *, approval_withdrawn: bool) -> str:
+    """Explain a cancellation failure and whether the reading needs a new approval."""
     message = "I couldn't cancel the reading request."
     if approval_withdrawn:
         message += " It is still pending and needs a new yes before it can be saved."

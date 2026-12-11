@@ -21,10 +21,12 @@ VARIANTS = (("qwen-baseline", "qwen2.5:3b", False), ("qwen-cache", "qwen2.5:3b",
 
 
 def write_json(path, payload):
+    """Save an indented UTF-8 result file with finite JSON values."""
     path.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
 def warm_up(interpreter, path):
+    """Warm the model with known requests and keep the warm-up calls in their own audit file."""
     text = "Show my latest bill."
     with path.open("x", encoding="utf-8", newline="\n") as stream:
         for number in range(1, 4):
@@ -43,6 +45,7 @@ def warm_up(interpreter, path):
 
 
 def run_plans(cases, interpreter, repeat, out):
+    """Run plan-only trials and summarize the resulting JSONL file with summarize_file."""
     settings = interpreter.settings
     generation = settings.generation_for("interpret")
     config = {
@@ -65,6 +68,7 @@ def run_plans(cases, interpreter, repeat, out):
 
 
 def audit_usage(paths):
+    """Derive per-turn model usage and timing from the audit logs."""
     aggregate = summarize(paths)
     turns = aggregate["turn_count"]
     if not turns:
@@ -99,10 +103,12 @@ def audit_usage(paths):
 
 
 def audit_name(row):
+    """Extract the audit filename from a stored Windows or POSIX path."""
     return Path(row["audit_file"].replace(chr(92), "/")).name
 
 
 def read_test_plan(folder):
+    """Summarize completed end-to-end cases and their associated audit measurements."""
     rows = [json.loads(line) for line in (folder / "results.jsonl").read_bytes().splitlines()]
     cases = [row for row in rows if row["row_type"] == "case"]
     evaluated = [row for row in cases if row["status"] in {"pass", "fail"}]
@@ -127,6 +133,7 @@ def read_test_plan(folder):
 
 
 def render(summary):
+    """Format the prompt and end-to-end model comparisons as Markdown."""
     rows = [
         "# Task 5 model and optimisation results", "",
         "| Configuration | Plans exact | Missing details | Multi-request | Unsafe accepted | Test-plan pass | "
@@ -149,6 +156,7 @@ def render(summary):
 
 
 def run(args):
+    """Run each installed model through the selected plan and service scenarios and write the comparison."""
     plan_cases = select_cases(CASES, None if args.plan_cases == "all" else args.plan_cases)
     all_cases = json.loads(run_test_plan.PLAN.read_text(encoding="utf-8"))
     eligible = {case["id"] for case in all_cases if case["automation"] == "automated"
@@ -194,6 +202,7 @@ def run(args):
 
 
 def summarize_run(out):
+    """Rebuild the model comparison from saved trials and their audit files."""
     summary = {}
     for name, model, cache in VARIANTS:
         folder = out / name
@@ -215,6 +224,7 @@ def summarize_run(out):
 
 
 def main():
+    """Dispatch a fresh model comparison or rebuild its tables from saved runs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--summarize", action="store_true", help="Rebuild tables from existing plans and audit logs.")

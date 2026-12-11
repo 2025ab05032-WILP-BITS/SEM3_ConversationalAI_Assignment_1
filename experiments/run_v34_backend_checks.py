@@ -27,6 +27,7 @@ EXPECTED_WAIT_MS = 150.0
 
 
 def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: bool) -> dict:
+    """Exercise reading submission against a real SQLite write lock and verify the resulting state."""
     db = run_dir / f"{name}.sqlite"
     backend_db = run_dir / f"{name}-backend.sqlite"
     log = run_dir / f"{name}.audit.jsonl"
@@ -50,6 +51,7 @@ def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: boo
         lock_owner.execute("BEGIN IMMEDIATE")
 
         def try_backend_write() -> None:
+            """Attempt a gated backend write and optionally release the lock after the first error."""
             starts.append(perf_counter_ns())
             try:
                 backend.execute("UPDATE write_gate SET writes = writes + 1")
@@ -109,6 +111,7 @@ def run_reading_case(run_dir: Path, name: str, *, release_after_first_error: boo
 
 
 def main() -> int:
+    """Run the database lock scenarios and report whether all reliability checks passed."""
     runtime = ROOT / "runtime"
     runtime.mkdir(exist_ok=True)
     run_dir = Path(mkdtemp(prefix="v34-real-", dir=runtime))

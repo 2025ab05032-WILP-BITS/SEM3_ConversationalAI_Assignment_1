@@ -14,6 +14,7 @@ RUNTIME = ROOT / "runtime"
 
 
 def make_result_dir(kind, out_dir=None):
+    """Create a fresh directory for a run using the chosen path or a timestamped default."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     out_dir = (out_dir or RESULTS / kind / stamp).resolve()
     out_dir.mkdir(parents=True, exist_ok=False)
@@ -21,6 +22,7 @@ def make_result_dir(kind, out_dir=None):
 
 
 def model_status(settings, estimator_only):
+    """Return the reason live token measurements will be skipped, if any."""
     if estimator_only:
         return "Deterministic run. Live Ollama measurements were skipped."
     try:
@@ -31,6 +33,7 @@ def model_status(settings, estimator_only):
 
 
 def read_case(case_id):
+    """Find the requested case in the shared test plan."""
     return next(case for case in json.loads(PLAN.read_text(encoding="utf-8")) if case["id"] == case_id)
 
 
@@ -51,10 +54,12 @@ def replay(case, database, audit, settings):
 
 
 def write_jsonl(path, rows):
+    """Save each experiment row as one UTF-8 JSON line."""
     path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
 
 
 def write_summary(folder, summary, lines):
+    """Write the experiment summary in both JSON and Markdown."""
     (folder / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (folder / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

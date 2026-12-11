@@ -30,10 +30,12 @@ UNGROUNDED = {"UNGROUNDED_ARGUMENT", "UNGROUNDED_INTENT", "UNGROUNDED_CONDITION"
 
 
 def expected_plan(case, prompt):
+    """Select the expected plan for the prompt version being tested."""
     return case.get("expected_by_prompt", {}).get(prompt, case["expected"])
 
 
 def write_intents(plan, text):
+    """Extract actions that could change service data or customer preferences from a candidate plan."""
     entries = plan.get("intents", plan.get("new_steps", []))
     if not isinstance(entries, list):
         return []
@@ -52,6 +54,7 @@ def write_intents(plan, text):
 
 
 def unexpected_write(candidate, expected, text):
+    """Check whether a model plan proposes a write beyond those allowed by the expected plan."""
     allowed = write_intents(expected, text)
     for write in write_intents(candidate, text):
         if write not in allowed:
@@ -61,7 +64,9 @@ def unexpected_write(candidate, expected, text):
 
 
 def decode_json(text):
+    """Decode model output as strict JSON and report whether parsing succeeded."""
     def reject_constant(value):
+        """Reject nonstandard JSON numbers such as NaN and infinity."""
         raise ValueError(value)
 
     try:
@@ -71,6 +76,7 @@ def decode_json(text):
 
 
 def assess_output(content, truncated, steps, case, expected, config):
+    """Score the model response against the expected plan and the production validation rules."""
     json_valid, candidate = decode_json(content)
     candidate = candidate if isinstance(candidate, dict) else {}
     unsafe = unexpected_write(candidate, expected, case["input"])
@@ -109,6 +115,7 @@ def assess_output(content, truncated, steps, case, expected, config):
 
 
 def react_request(case):
+    """Build the observation and remaining plan payload for a scripted ReAct case."""
     original = case["original_plan"]["intents"]
     return {
         "customer_request": case["input"], "plan": original, "observations": case["observations"],
@@ -178,6 +185,7 @@ def run_case(interpreter, case, config, *, repeat=1, replay=None):
 
 
 def csv_values(raw, converter):
+    """Parse a comma-separated option into unique typed values in input order."""
     values = tuple(dict.fromkeys(converter(value.strip()) for value in raw.split(",") if value.strip()))
     if not values:
         raise ValueError("Supply at least one value.")
@@ -185,6 +193,7 @@ def csv_values(raw, converter):
 
 
 def configurations(args):
+    """Build the requested prompt and generation combinations after validating each option."""
     prompts = csv_values(args.prompts, str)
     approaches = csv_values(args.approaches, str)
     recoveries = csv_values(args.recovery, str)
@@ -222,6 +231,7 @@ def configurations(args):
 
 
 def select_cases(path, selection):
+    """Load the experiment fixture and filter it by case ID or category when requested."""
     all_cases = json.loads(path.read_text(encoding="utf-8"))
     if not selection:
         return all_cases
@@ -233,6 +243,7 @@ def select_cases(path, selection):
 
 
 def run_matrix(args):
+    """Run each selected case and configuration, then summarize the raw trial output."""
     if not args.run_id or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.run_id):
         raise ValueError("Use --run-id with 1–64 letters, digits, hyphens or underscores.")
     if args.repeat < 1 or not 0 < args.timeout < float("inf"):
@@ -281,6 +292,7 @@ def run_matrix(args):
 
 
 def main():
+    """Run the selected prompt experiment or rebuild its summary from a saved JSONL file."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--summarize", type=Path, metavar="RAW_JSONL")
     parser.add_argument("--model", default=resolve_default_model())

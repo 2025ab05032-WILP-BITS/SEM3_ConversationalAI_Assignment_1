@@ -9,6 +9,7 @@ PROTECTED = ("saved_preferences", "current_turn", "repair")
 
 
 def compare_estimated(parts):
+    """Compare how estimated token budgets affect protected context under each trimming policy."""
     mandatory = {key: parts[key] for key in PROTECTED}
     estimated_budget = estimate_tokens(mandatory) + 40
     rows = []

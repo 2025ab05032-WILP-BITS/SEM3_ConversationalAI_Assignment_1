@@ -20,11 +20,13 @@ RUNTIME = Path(__file__).resolve().parent.parent / "runtime"
 
 class BillInterpreter:
     def complete(self, text, *, repair_code, timeout):
+        # Return a bill plan for tests that look up a bill after a reading expires.
         return ModelResult('{"intents":[{"kind":"bill_lookup","args":{"bill_id":"B101"}}]}')
 
 
 class Task3ReadingTests(unittest.TestCase):
     def setUp(self):
+        # Create a fresh seeded database for each reading test.
         RUNTIME.mkdir(exist_ok=True)
         folder = TemporaryDirectory(dir=RUNTIME)
         self.addCleanup(folder.cleanup)
@@ -32,9 +34,11 @@ class Task3ReadingTests(unittest.TestCase):
         initialize_db(self.database)
 
     def agent(self, connection, day=DAY, stream=None):
+        # Open a test agent for the account and date with the fixed bill interpreter.
         return Agent(connection, "C001", day, BillInterpreter(), AuditLog(stream or StringIO(), "task3"))
 
     def test_cancel_then_prepare_corrected_reading(self):
+        # Cancel the old proposal and check that only the corrected reading is saved after approval.
         with write_database(self.database) as (connection, _):
             agent = self.agent(connection)
             self.assertEqual(agent.turn("Submit reading 1235.").outcomes, ("READING_CONFIRMATION_REQUIRED",))
@@ -46,6 +50,7 @@ class Task3ReadingTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT value_kwh FROM readings WHERE operation_id IS NOT NULL").fetchone()[0], 1240)
 
     def test_new_session_expires_old_approval_and_runs_the_lookup(self):
+        # Check that an old approval expires in a new session and leaves a subsequent bill lookup available.
         stream = StringIO()
         with write_database(self.database) as (connection, _):
             agent = self.agent(connection)
@@ -63,6 +68,7 @@ class Task3ReadingTests(unittest.TestCase):
         self.assertTrue(any(row["event"] == "decision" and row["code"] == "READING_EXPIRED" for row in events))
 
     def test_ui_reports_expiry_when_an_old_approval_is_used(self):
+        # Check that the UI explains the expired approval and confirms the reading was never saved.
         logs = self.database.parent / "audit"
         old_session = CustomerSession(self.database, logs, "C001", DAY, failure_rate=0.0)
         old_session.turn("Submit reading 1235.")
@@ -75,6 +81,7 @@ class Task3ReadingTests(unittest.TestCase):
         self.assertIn("nothing was saved", reply.text)
 
     def test_pending_reply_restates_the_exact_values(self):
+        # Verify that a pending reading is restated with the original meter, date, and value.
         with write_database(self.database) as (connection, _):
             agent = self.agent(connection)
             agent.turn("Submit reading 1235.")
@@ -85,11 +92,13 @@ class Task3ReadingTests(unittest.TestCase):
             self.assertEqual(agent.turn("no").outcomes, ("READING_CANCELED",))
 
     def test_two_agents_confirm_one_operation(self):
+        # Race two approvals for the same operation and check that they share one saved reading.
         with write_database(self.database) as (connection, _):
             self.agent(connection).turn("Submit reading 1235.")
         barrier = Barrier(2)
 
         def confirm():
+            # Approve the operation from a separate database connection and return the outcome.
             with write_database(self.database) as (connection, _):
                 connection.commit()
                 agent = self.agent(connection)

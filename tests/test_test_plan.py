@@ -17,6 +17,7 @@ TAGS = {"lookup", "missing_detail", "multi_request", "out_of_scope", "multi_step
 
 class TestPlanTests(unittest.TestCase):
     def test_case_ids_schema_and_coverage(self):
+        # Validate the shared test plan's case IDs, fixture schema, and scenario coverage.
         cases = json.loads(PLAN.read_text(encoding="utf-8"))
         markdown = (PLAN.parent / "test_plan.md").read_text(encoding="utf-8")
         expected_ids = re.findall(r"^\| \x60([A-Z]+\d{2})\x60 \|", markdown, re.MULTILINE)
@@ -55,6 +56,7 @@ class TestPlanTests(unittest.TestCase):
         self.assertTrue(any("last service" in turn for turn in turns))
 
     def test_agent_business_rules_and_scope_cases(self):
+        # Run the business-rule and account-scope case subset and check that every case passes.
         runtime = ROOT / "runtime"
         runtime.mkdir(exist_ok=True)
         ids = "R04,R05,R06,R07,R08,R10,R11,R12,X01,X02,X03"
@@ -65,6 +67,7 @@ class TestPlanTests(unittest.TestCase):
         self.assertEqual(report["totals"], {"pass": len(ids.split(","))})
 
     def test_scripted_subset_and_real_restart(self):
+        # Run a scripted subset and check that a case restarts in a new process while keeping unique audit event IDs.
         runtime = ROOT / "runtime"
         runtime.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=runtime) as directory:

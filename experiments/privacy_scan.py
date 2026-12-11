@@ -22,10 +22,12 @@ PREFERENCE_VALUES = {"NORTH", "EAST", "WEST", "SOUTH", "BRIEF", "DETAILED", "SHO
 
 
 def folded(value):
+    """Return a Unicode-normalised, case-folded, whitespace-collapsed form of a string."""
     return " ".join(normalize("NFKC", value).casefold().split())
 
 
 def fixture_patterns(root):
+    """Build matchers for raw customer names and identifiers from the demo fixtures."""
     customers = json.loads((root / "data/seed.json").read_text(encoding="utf-8"))["customers"]
     ids = {str(row["customer_id"]).strip() for row in customers}
     names = set()
@@ -46,6 +48,7 @@ def fixture_patterns(root):
 
 
 def audit_path(path):
+    """Identify JSONL paths that the scanner should treat as audit logs."""
     name = path.name.lower()
     return path.suffix.lower() == ".jsonl" and (
         any(piece.lower() in {"audit", "audits"} for piece in path.parts[:-1])
@@ -54,12 +57,14 @@ def audit_path(path):
 
 
 def audit_record(row):
+    """Recognize the minimum structure of an audit event before inspecting its fields."""
     return isinstance(row, dict) and "event" in row and "session_id" in row and (
         "schema_version" in row or "event_id" in row
     )
 
 
 def audit_fields(value, parent=""):
+    """Find free text and preference values nested inside audit events."""
     if isinstance(value, dict):
         for key, item in value.items():
             name = key.casefold().replace("-", "_")
@@ -81,6 +86,7 @@ def audit_fields(value, parent=""):
 
 
 def inspect_file(path, relative, id_pattern, name_pattern):
+    """Scan an evidence file and yield the line number and reason for each finding."""
     raw = path.read_bytes()
     text = raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig")
     is_audit = audit_path(relative)
@@ -111,6 +117,7 @@ def inspect_file(path, relative, id_pattern, name_pattern):
 
 
 def main(argv=None):
+    """Scan the requested evidence paths and exit with a failure status if any findings are reported."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", type=Path, nargs="*", default=[ROOT / "evidence"])
     args = parser.parse_args(argv)

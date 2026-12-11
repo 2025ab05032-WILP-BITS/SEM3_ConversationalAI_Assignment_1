@@ -17,11 +17,13 @@ MODES = ("react", "plan", "baseline")
 
 
 def load_rows(path):
+    """Load the JSONL records produced by the test-plan runner."""
     with path.open(encoding="utf-8") as stream:
         return [json.loads(line) for line in stream]
 
 
 def assess_case(case, turns):
+    """Score one case from its recorded turn outcomes and expected service details."""
     matches, slots = 0, 0
     success = True
     unnecessary = blocked = false_successes = 0
@@ -51,6 +53,7 @@ def assess_case(case, turns):
 
 
 def summarize_mode(rows):
+    """Aggregate the completed cases for one agent mode and retain their scores for comparison."""
     grouped = defaultdict(list)
     for row in rows:
         if row["row_type"] == "turn":
@@ -81,6 +84,7 @@ def summarize_mode(rows):
 
 
 def comparisons(modes):
+    """Pair trials across agent modes by case and repeat to identify differences."""
     baseline = {(row["id"], row["repeat"]): row for row in modes["baseline"]["cases"]}
     findings = {}
     for react in modes["react"]["cases"]:
@@ -99,6 +103,7 @@ def comparisons(modes):
 
 
 def write_report(path, args, modes):
+    """Write the mode comparison metrics and paired case findings to Markdown."""
     findings = comparisons(modes)
     summary = {"interpreter": args.interpreter, "model": args.model if args.interpreter == "ollama" else None,
                "prompt": args.prompt, "repeat": args.repeat, "modes": modes, "examples": findings}
@@ -133,6 +138,7 @@ def write_report(path, args, modes):
 
 
 def main(argv=None):
+    """Run the requested cases in each agent mode and collect the comparison evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=resolve_default_model())
     parser.add_argument("--prompt", choices=("v1", "v2", "v3"), default="v3")

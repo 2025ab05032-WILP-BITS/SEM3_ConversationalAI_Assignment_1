@@ -35,19 +35,23 @@ RUNTIME = ROOT / "runtime"
 
 class VirtualClock:
     def __init__(self):
+        """Start the simulation clock at the fixture date and track requested waits."""
         self.now = DAY
         self.waits = []
 
     def sleep(self, seconds):
+        """Record a retry delay and advance simulated time without waiting in real time."""
         self.waits.append(seconds * 1000)
         self.now += timedelta(seconds=seconds)
 
     def next_turn(self):
+        """Leave a fixed amount of simulated time between customer turns."""
         self.now += timedelta(seconds=2)
         self.waits.clear()
 
 
 def binomial_limits(n, probability, tail=0.025):
+    """Calculate the central acceptance interval for the expected number of failures."""
     cumulative = 0.0
     limits = []
     for hits in range(n + 1):
@@ -60,6 +64,7 @@ def binomial_limits(n, probability, tail=0.025):
 
 
 def seeded_draw_check(seed=SEEDS[0]):
+    """Compare a thousand seeded fault draws with the expected binomial interval."""
     simulator = FailureSimulator(DEFAULT_FAILURE_RATE, seed)
     count = sum(simulator.next_fault("get_bill") == "fail" for _ in range(1000))
     low, high = binomial_limits(1000, DEFAULT_FAILURE_RATE)
@@ -68,6 +73,7 @@ def seeded_draw_check(seed=SEEDS[0]):
 
 
 def verify_claim(connection, account, reply):
+    """Check a response about a saved reading against the persisted receipt for that account."""
     codes = set(reply.outcomes)
     receipt = next((step.data for step in reply.steps if isinstance(step.data, ReadingReceipt)), None)
     if codes.intersection({"READING_SUBMITTED", "READING_RECEIPT_FOUND"}):
@@ -93,6 +99,7 @@ def verify_claim(connection, account, reply):
 
 
 def run_seed(db, audit_path, mode, seed, cycles):
+    """Run one seeded workload under the selected retry and circuit settings and check for duplicate writes."""
     retry, circuit = MODES[mode]
     simulator = FailureSimulator(DEFAULT_FAILURE_RATE, seed)
     clock = VirtualClock()
@@ -149,11 +156,13 @@ def run_seed(db, audit_path, mode, seed, cycles):
 
 
 def percentile(values, p):
+    """Read a nearest-rank percentile from the available observations."""
     ordered = sorted(values)
     return ordered[ceil(len(ordered) * p) - 1] if values else None
 
 
 def summarize_mode(turns, paths, duplicates):
+    """Summarize the verified outcomes, latency, and audit metrics for one reliability mode."""
     audit = summarize(paths)
     samples, faults = Counter(), Counter()
     logical = Counter()
@@ -187,6 +196,7 @@ def summarize_mode(turns, paths, duplicates):
 
 
 def run_real_check(out):
+    """Run the SQLite lock checks in a subprocess and collect their recorded results."""
     run = subprocess.run([sys.executable, "-B", "-m", "experiments.run_v34_backend_checks"], cwd=ROOT,
                          capture_output=True, encoding="utf-8", check=False)
     line = next(line for line in run.stdout.splitlines() if line.startswith("Evidence files: "))
@@ -200,6 +210,7 @@ def run_real_check(out):
 
 
 def main(argv=None):
+    """Run the seeded comparisons and real backend checks and write the reliability report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path)
     parser.add_argument("--cycles", type=int, default=16, help="Independent billing accounts per seed.")

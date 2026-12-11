@@ -22,11 +22,13 @@ BILL = {"intents": [{"kind": "bill_lookup", "args": {}}]}
 
 class BillInterpreter:
     def complete(self, text, *, repair_code, timeout):
+        # Return a fixed bill lookup plan for the audit fixtures.
         return ModelResult(json.dumps(BILL))
 
 
 class AuditTests(unittest.TestCase):
     def setUp(self):
+        # Create a seeded database in a temporary directory for each audit test.
         RUNTIME.mkdir(exist_ok=True)
         folder = tempfile.TemporaryDirectory(dir=RUNTIME)
         self.addCleanup(folder.cleanup)
@@ -35,11 +37,13 @@ class AuditTests(unittest.TestCase):
         initialize_db(self.database)
 
     def test_context_requests_and_repairs_match_fake_http_calls(self):
+        # Check that the audit records each provider call used for context measurement, interpretation, and repair.
         interpreter = OllamaInterpreter(ModelSettings(context_tokens=1024, reply_tokens=128))
         stream = StringIO()
         endpoints = []
 
         def fake_http(request, timeout):
+            # Stub token measurements and successive chat responses for the repair path.
             endpoints.append(request.full_url.rsplit("/", 1)[-1])
             if endpoints[-1] == "generate":
                 payload = {"prompt_eval_count": 10, "eval_count": 1, "done_reason": "length"}
@@ -68,6 +72,7 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn("Show my latest bill privately", stream.getvalue())
 
     def test_scripted_session_keeps_text_preferences_and_customer_out_of_audit(self):
+        # Check that audit events use a derived customer reference and omit private request and preference values.
         path = self.path / "session.jsonl"
         interpreter = BillInterpreter()
         with path.open("w", encoding="utf-8") as stream, write_database(self.database) as (connection, _):
@@ -94,6 +99,7 @@ class AuditTests(unittest.TestCase):
                          ["get_bill", "prepare_reading", "submit_reading", "get_reading_receipt", "prepare_reading"])
 
     def test_prepare_and_cancel_use_independent_closed_circuits(self):
+        # Check that preparing and canceling a reading are recorded against separate tool circuits.
         interpreter = BillInterpreter()
         stream = StringIO()
         with write_database(self.database) as (connection, _):
@@ -108,6 +114,7 @@ class AuditTests(unittest.TestCase):
                              ["prepare_reading", "cancel_reading"])
 
     def test_metrics_count_requests_attempts_openings_and_outcomes(self):
+        # Check the summary totals against a fixture with retries, a circuit opening, and mixed outcomes.
         path = self.path / "handwritten.jsonl"
         events = [
             (1, "turn_start", {}),

@@ -28,10 +28,12 @@ FAIL_OUTAGE = ("get_outage=fail,fail,fail",)
 
 class ScriptedReplans:
     def __init__(self, *responses):
+        # Queue the adaptation replies and keep the replanning requests for assertions.
         self.responses = iter(responses)
         self.requests = []
 
     def replan(self, request, *, repair_code, timeout):
+        # Capture the replanning request and return the next scripted adaptation.
         self.requests.append((request, repair_code))
         response = next(self.responses)
         return ModelResult(response if isinstance(response, str) else json.dumps(response))
@@ -39,6 +41,7 @@ class ScriptedReplans:
 
 class Task3ReactTests(unittest.TestCase):
     def setUp(self):
+        # Set up an isolated database and audit stream for ReAct tests.
         runtime = Path(__file__).resolve().parent.parent / "runtime"
         runtime.mkdir(exist_ok=True)
         folder = TemporaryDirectory(dir=runtime)
@@ -55,13 +58,16 @@ class Task3ReactTests(unittest.TestCase):
         self.addCleanup(sleep.stop)
 
     def agent(self, model, *, faults=(), mode="react"):
+        # Build an agent with the test interpreter, execution mode, and scripted faults.
         return Agent(self.connection, "C001", DAY, model, AuditLog(self.stream, "react-tests"),
                      mode=mode, failures=FailureSimulator(scripts=faults))
 
     def events(self, kind):
+        # Filter the captured audit stream to the requested event kind.
         return [row for row in map(json.loads, self.stream.getvalue().splitlines()) if row["event"] == kind]
 
     def test_circuit_open_and_unknown_dependency_are_observed(self):
+        # Check that ReAct sees both a circuit opening and an unresolved dependency within its replanning limit.
         model = ScriptedReplans(CONTINUE, CONTINUE, CONTINUE)
         agent = self.agent(model, faults=FAIL_OUTAGE)
         south = Intent(IntentKind.OUTAGE, area="SOUTH")
@@ -75,6 +81,7 @@ class Task3ReactTests(unittest.TestCase):
         self.assertIn("think", [row["phase"] for row in self.events("react_step")])
 
     def test_invalid_replan_repairs_once_and_continues_independent_work(self):
+        # Check that an invalid adaptation gets one repair attempt before independent work continues.
         model = ScriptedReplans("{broken", {**CONTINUE, "question_code": "NEED_AREA"})
         reply = self.agent(model, faults=FAIL_OUTAGE).turn("Check North for an outage and show my bill.",
                                                            plan=(NORTH, BILL))
@@ -84,6 +91,7 @@ class Task3ReactTests(unittest.TestCase):
                          ["repair", "fallback"])
 
     def test_identical_failed_action_does_not_dispatch_again(self):
+        # Verify that ReAct blocks a repeat of the same failed action before dispatching it.
         model = ScriptedReplans(CONTINUE)
         reply = self.agent(model, faults=FAIL_OUTAGE).turn("Check the outage in North twice.",
                                                            plan=(NORTH, NORTH))
@@ -91,12 +99,14 @@ class Task3ReactTests(unittest.TestCase):
         self.assertEqual([row["attempts"] for row in self.events("tool_end")], [3, 0])
 
     def test_tool_action_limit(self):
+        # Check that the agent stops dispatching tools when it reaches the per-turn action limit.
         reply = self.agent(ScriptedReplans()).turn("Check the outage in East.",
                                                   plan=(EAST,) * (MAX_TOOL_ACTIONS + 1))
         self.assertEqual(reply.outcomes[-1], "TOOL_ACTION_LIMIT")
         self.assertEqual(len(self.events("tool_attempt")), MAX_TOOL_ACTIONS)
 
     def test_replacement_reuses_grounding_and_cannot_add_a_write(self):
+        # Check that a replacement can use grounded values from the original plan and cannot introduce a new write.
         choice = {"decision": "replace_remaining", "reason_code": "INVALID_INPUT", "question_code": None,
                   "new_steps": [{"kind": "outage_lookup", "args": {"area": "EAST"}}]}
         self.assertEqual(validate_adaptation(json.dumps(choice), "Check outages in North and East.", {"NORTH", "EAST"},
@@ -109,6 +119,7 @@ class Task3ReactTests(unittest.TestCase):
                                 {"NORTH"}, (NORTH,), 1)
 
     def test_replan_generation_is_correlated_without_logging_request_content(self):
+        # Check that the audit links replanning calls to the turn and omits the customer request text.
         interpreter = OllamaInterpreter(ModelSettings())
         response = {"message": {"content": json.dumps(CONTINUE)}, "prompt_eval_count": 100, "eval_count": 11}
         with patch("service_mate.llm.urlopen", return_value=BytesIO(json.dumps(response).encode())) as http:
@@ -124,6 +135,7 @@ class Task3ReactTests(unittest.TestCase):
         self.assertNotIn("show my bill privately", self.stream.getvalue())
 
     def test_baseline_does_one_http_call_and_runs_unmet_condition(self):
+        # Show that baseline performs one provider call and runs the bill lookup even when the outage condition is unmet.
         plan = {"intents": [{"kind": "outage_lookup", "args": {"area": "East"}},
                             {"kind": "bill_lookup", "args": {}, "when": {"after": 0, "condition": "outage_active"}}]}
         model = OllamaInterpreter(ModelSettings())
@@ -134,6 +146,7 @@ class Task3ReactTests(unittest.TestCase):
         http.assert_called_once()
 
     def test_provider_timeout_never_dispatches_a_tool(self):
+        # Verify that a model timeout is audited and prevents any tool from running.
         model = OllamaInterpreter(ModelSettings())
         with patch("service_mate.llm.urlopen", side_effect=TimeoutError):
             reply = self.agent(model).turn("Show my bill.")
@@ -142,6 +155,7 @@ class Task3ReactTests(unittest.TestCase):
         self.assertEqual(self.events("llm_call")[0]["status"], "TIMEOUT")
 
     def test_final_write_validates_approval_age_and_latest_reading(self):
+        # Check that submission requires fresh approval and a reading that is still valid against the latest saved value.
         pending = prepare_reading(self.connection, "C001", "M001", DAY, 1235)
         op = pending.data.operation_id
         self.assertEqual(submit_reading(self.connection, "C001", op, DAY).code.value, "READING_CONFIRMATION_REQUIRED")

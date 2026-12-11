@@ -10,6 +10,7 @@ from service_mate.llm import ModelSettings
 
 
 def message(text, code, *intents):
+    """Build a scripted test turn with its expected outcomes and optional intent plan."""
     return {"text": text, "expect_outcomes": list(code), "scripted_plan": {"intents": intents} if intents else None}
 
 
@@ -29,6 +30,7 @@ TURNS = [
 
 
 def main(argv=None):
+    """Run the scripted state trace and write evidence for account scope and memory changes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, default=RESULTS)
     args = parser.parse_args(argv)
