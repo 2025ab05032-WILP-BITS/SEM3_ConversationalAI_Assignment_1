@@ -1,3 +1,121 @@
+# Simple Version
+
+# ServiceMate Test Commands for Windows PowerShell 5.1
+
+## Prerequisite — Install Ollama
+
+Install and start Ollama before running the model-backed CLI tests. [Download Ollama for Windows](https://ollama.com/download/windows)
+
+```powershell
+# Download the Llama 3.2 3B model used in the CLI tests.
+ollama pull llama3.2:3b
+```
+
+## 1. Run the automated tests
+
+```powershell
+# Open the cloned submission repository.
+Set-Location 'C:\Users\rohit\Desktop\BITS_WILP\3rdSem\ConvAI\Assignment\for_submission\gitcode\SEM3_ConversationalAI_Assignment_1'
+
+# Run the full regression suite. All 131 tests passed.
+python -m unittest discover -s tests -p 'test*.py'
+```
+
+## 2. Import the demo data and verify billing and outages
+
+```powershell
+# Choose a fresh SQLite database for this test run.
+$db = "runtime/cli-test-$(Get-Date -Format 'yyyyMMdd-HHmmss').sqlite"
+
+# Import the November 2026 snapshot. The command loaded 45 billing records.
+python -m service_mate import-billing --db $db --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
+
+# Look up the sample customer's bill. The command returned BILL_FOUND and a paid bill for INR 577.00.
+python -m service_mate bill --db $db --customer 2453076000 --date 2026-11-20 --json
+
+# Check the North service area. The command returned OUTAGE_ACTIVE for planned maintenance.
+python -m service_mate outage --db $db --area North --date 2026-11-20 --json
+```
+
+## 3. Submit and check a bill review in offline chat
+
+```powershell
+# Start offline chat with backend failure simulation disabled.
+python -m service_mate chat --offline --db $db --customer 2453076000 --date 2026-11-21 --failure-rate 0
+```
+
+Enter these messages one at a time at the `You>` prompt. Use the exact reply `yes` to confirm the request.
+
+```text
+Show my November bill.
+You missed 42 units.
+It's the amount missing.
+Actually, make it 45 units.
+yes
+Any update on that request?
+/exit
+```
+
+**Observed result.** ServiceMate submitted **BR-1042** for **45 kWh** of missing usage and confirmed that the request was **open for review**.
+
+## 4. Verify Ollama-backed retry and outage handling
+
+```powershell
+# Choose a separate folder for the reliability test database and audit logs.
+$run = 'runtime/cli-variations-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+
+# Set the database path for the reliability tests.
+$db = Join-Path $run 'billing.sqlite'
+
+# Import the same 45-record snapshot into the fresh database.
+python -m service_mate import-billing --db $db --csv data/Sample_billing_data_45.csv --service-data data/service_areas_outages.json --period 2026-11 --due-date 2026-11-25 --previous-reading-date 2026-10-20 --present-reading-date 2026-11-20
+
+# Store the arguments shared by both Ollama-backed tests.
+$chatArgs = @('--db', $db, '--customer', '2453076000', '--model', 'llama3.2:3b', '--date', '2026-11-21')
+```
+
+### Bill lookup retry
+
+```powershell
+# Simulate two bill lookup failures followed by success and record the attempts in JSONL.
+python -m service_mate chat @chatArgs --failure-rate 0 --failure-script 'get_bill=fail,fail,ok' --log "$run/bill-third-attempt.jsonl"
+```
+
+Enter `Show my latest bill.` and then `/exit`. **Observed result.** The audit log shows two failed attempts followed by `BILL_FOUND` on the third attempt.
+
+### Outage circuit breaker
+
+```powershell
+# Exercise the outage circuit breaker and record its recovery probe in JSONL.
+python -m service_mate chat @chatArgs --failure-rate 0 --failure-script 'get_outage=fail,fail,fail,fail,ok' --log "$run/outage-probe.jsonl"
+```
+
+Enter `Outage in North.` **Observed result.** The first request exhausted three attempts. The next recorded request made one failed recovery probe, where the audit record ends.
+
+## 5. Install and launch the Streamlit UI
+
+```powershell
+# Choose a short virtual environment path to avoid Windows path-length issues.
+$uiVenv = Join-Path $env:LOCALAPPDATA ("sm-ui-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+
+# Create the virtual environment for the UI.
+python -m venv $uiVenv
+
+# Select the Python executable inside the new environment.
+$uiPython = Join-Path $uiVenv 'Scripts\python.exe'
+
+# Install the pinned UI dependencies, including Streamlit 1.68.0.
+& $uiPython -m pip install -r requirements-ui.txt
+
+# Start the ServiceMate web app.
+& $uiPython -m streamlit run app.py
+```
+
+**Observed result.** Streamlit started successfully at [http://127.0.0.1:8501](http://127.0.0.1:8501).
+
+
+# Detailed version is below
+
 # ServiceMate V34 walkthrough
 
 Use this guide to run ServiceMate from PowerShell or Streamlit. The examples use synthetic account **2453076000** and the demo date **November 21, 2026**. On that date, North has an active outage, East is clear, and the latest saved meter reading is 5,487 kWh.
